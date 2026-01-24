@@ -3,51 +3,1238 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neural Data Viewer</title>
-    <link rel="stylesheet" href="style.css">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <title>Neural Array Placement System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', 'Arial', sans-serif;
+            background: #000000;
+            color: #ffffff;
+            overflow: auto;
+        }
+
+        .container {
+            display: grid;
+            grid-template-rows: 50px 1fr 70px;
+            min-height: 100vh;
+            gap: 1px;
+            background: #333333;
+        }
+
+        /* ==================== HEADER ==================== */
+        .header {
+            background: #000000;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 30px;
+            border-bottom: 1px solid #ffffff;
+        }
+
+        .header h1 {
+            font-size: 16px;
+            font-weight: 400;
+            letter-spacing: 5px;
+            text-transform: uppercase;
+        }
+        
+        .mode-badge {
+            background: #333333;
+            border: 1px solid #666666;
+            padding: 4px 12px;
+            font-size: 9px;
+            letter-spacing: 2px;
+            margin-left: 15px;
+        }
+
+        .header-right {
+            display: flex;
+            gap: 30px;
+            align-items: center;
+        }
+
+        .help-btn {
+            background: transparent;
+            border: 1px solid #ffffff;
+            color: #ffffff;
+            padding: 8px 16px;
+            font-size: 11px;
+            letter-spacing: 2px;
+            cursor: pointer;
+            font-weight: 700;
+            transition: all 0.2s;
+        }
+
+        .help-btn:hover {
+            background: #ffffff;
+            color: #000000;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 11px;
+            letter-spacing: 2px;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border: 1px solid #ffffff;
+            border-radius: 50%;
+            background: transparent;
+        }
+
+        .status-dot.connected {
+            background: #ffffff;
+        }
+
+        .score {
+            font-size: 24px;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ==================== MAIN GRID ==================== */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 1px;
+            background: #333333;
+        }
+
+        .panel {
+            background: #000000;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .panel-header {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: #666666;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #222222;
+        }
+
+        /* ==================== HEATMAP ==================== */
+        #hotspot-canvas {
+            flex: 1;
+            border: 1px solid #ffffff;
+            image-rendering: pixelated;
+        }
+
+        /* ==================== GUIDANCE PANEL ==================== */
+        .guidance-panel {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .compass-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .bearing-display {
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: 3px;
+            font-variant-numeric: tabular-nums;
+            color: #ffffff;
+            margin-bottom: 8px;
+        }
+
+        .compass-svg {
+            width: 180px;
+            height: 180px;
+        }
+
+        .compass-circle {
+            fill: none;
+            stroke: #ffffff;
+            stroke-width: 2;
+        }
+
+        .compass-needle {
+            stroke: #ffffff;
+            stroke-width: 3;
+            transition: transform 0.4s ease;
+            transform-origin: center;
+        }
+
+        .cardinal {
+            fill: #ffffff;
+            font-size: 14px;
+            font-weight: 700;
+            text-anchor: middle;
+        }
+
+        .direction-label {
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: 3px;
+            margin-top: 8px;
+        }
+
+        .distance-label {
+            font-size: 12px;
+            font-weight: 400;
+            letter-spacing: 2px;
+            color: #666666;
+        }
+
+        .direction-label.centered {
+            font-size: 28px;
+            animation: blink 2s infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* ==================== CONTROLS ==================== */
+        .controls {
+            background: #000000;
+            display: grid;
+            grid-template-columns: auto auto 1fr auto;
+            align-items: center;
+            padding: 0 30px;
+            gap: 35px;
+            border-top: 1px solid #ffffff;
+        }
+
+        .control-section {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .control-title {
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            color: #666666;
+            margin-right: 8px;
+        }
+
+        .arrow-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 45px);
+            grid-template-rows: repeat(3, 45px);
+            gap: 3px;
+        }
+
+        .control-btn {
+            background: transparent;
+            border: 1px solid #ffffff;
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .control-btn:hover:not(:disabled) {
+            background: #ffffff;
+            color: #000000;
+        }
+
+        .control-btn:active {
+            transform: scale(0.9);
+        }
+
+        .control-btn:disabled {
+            opacity: 0.2;
+            cursor: not-allowed;
+        }
+
+        .btn-up { grid-column: 2; grid-row: 1; }
+        .btn-left { grid-column: 1; grid-row: 2; }
+        .btn-center { grid-column: 2; grid-row: 2; border-style: dashed; opacity: 0.2; }
+        .btn-right { grid-column: 3; grid-row: 2; }
+        .btn-down { grid-column: 2; grid-row: 3; }
+
+        .action-btn {
+            padding: 10px 20px;
+            font-size: 10px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+            font-weight: 700;
+        }
+
+        .action-btn.locked {
+            background: #ffffff;
+            color: #000000;
+        }
+
+        .progress-bar-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .progress-bar {
+            height: 32px;
+            background: #000000;
+            border: 1px solid #ffffff;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: #ffffff;
+            transition: width 0.5s ease;
+        }
+
+        .progress-text {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ==================== MODALS ==================== */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: #000000;
+            border: 2px solid #ffffff;
+            width: 90%;
+            max-width: 700px;
+            max-height: 85vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-header {
+            padding: 20px 30px;
+            border-bottom: 1px solid #ffffff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .modal-title {
+            font-size: 16px;
+            font-weight: 700;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+        }
+
+        .close-btn {
+            background: transparent;
+            border: 1px solid #ffffff;
+            color: #ffffff;
+            padding: 6px 12px;
+            font-size: 10px;
+            letter-spacing: 2px;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        .close-btn:hover {
+            background: #ffffff;
+            color: #000000;
+        }
+
+        .modal-body {
+            padding: 30px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .modal-section {
+            margin-bottom: 30px;
+        }
+
+        .modal-section h3 {
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            margin-bottom: 15px;
+            color: #ffffff;
+        }
+
+        .modal-section p {
+            font-size: 13px;
+            line-height: 1.8;
+            color: #cccccc;
+            margin-bottom: 10px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 12px;
+        }
+
+        .legend-symbol {
+            width: 40px;
+            height: 40px;
+            border: 1px solid #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        .legend-desc {
+            font-size: 13px;
+            color: #cccccc;
+        }
+
+        .key-combo {
+            display: inline-block;
+            background: #222222;
+            border: 1px solid #ffffff;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            margin-right: 10px;
+        }
+
+        /* ==================== LEGEND PANEL ==================== */
+        .legend-panel {
+            position: fixed;
+            top: 0;
+            right: -350px;
+            width: 350px;
+            height: 100vh;
+            background: #000000;
+            border-left: 2px solid #ffffff;
+            z-index: 900;
+            transition: right 0.3s ease;
+            padding: 30px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .legend-panel.open {
+            right: 0;
+        }
+
+        .legend-header {
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 4px;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid #ffffff;
+        }
+
+        .legend-close {
+            background: transparent;
+            border: 1px solid #ffffff;
+            color: #ffffff;
+            padding: 8px 16px;
+            font-size: 10px;
+            letter-spacing: 2px;
+            cursor: pointer;
+            width: 100%;
+            margin-top: auto;
+            font-weight: 700;
+        }
+
+        .legend-close:hover {
+            background: #ffffff;
+            color: #000000;
+        }
+    </style>
 </head>
 <body>
     <div class="container">
-        <header>
-            <h1>Neural Activity</h1>
-            <div class="status-bar">
-                <span class="status-indicator" id="status-indicator"></span>
-                <span id="status-text">Disconnected</span>
-                <span class="separator">|</span>
-                <span id="time-display">t = 0.00s</span>
-                <span class="separator">|</span>
-                <span id="fps-counter">0 FPS</span>
-                <span class="separator">|</span>
-                <span id="channel-count">0 channels</span>
+        <!-- HEADER -->
+        <div class="header">
+            <div style="display: flex; align-items: center;">
+                <h1>Neural Array Placement</h1>
+                <span class="mode-badge" id="mode-badge">LOCAL MODE</span>
             </div>
-        </header>
+            <div class="header-right">
+                <button class="help-btn" onclick="openHelp()">HELP</button>
+                <button class="help-btn" onclick="toggleLegend()">LEGEND</button>
+                <div class="status">
+                    <div class="status-dot" id="status-dot"></div>
+                    <span id="status-text">DISCONNECTED</span>
+                </div>
+                <div class="score" id="header-score">--</div>
+            </div>
+        </div>
 
-        <main>
-            <div class="canvas-container">
-                <canvas id="neural-canvas"></canvas>
-                <div class="colorbar">
-                    <div class="colorbar-gradient"></div>
-                    <div class="colorbar-labels">
-                        <span id="colorbar-max">+0.02</span>
-                        <span id="colorbar-zero">0.0</span>
-                        <span id="colorbar-min">-0.02</span>
+        <!-- MAIN GRID -->
+        <div class="main-grid">
+            <!-- LEFT: HEATMAP -->
+            <div class="panel">
+                <div class="panel-header">Hotspot Detection Array</div>
+                <canvas id="hotspot-canvas"></canvas>
+            </div>
+
+            <!-- RIGHT: GUIDANCE -->
+            <div class="panel guidance-panel">
+                <div class="panel-header">Placement Guidance</div>
+                <div class="compass-container">
+                    <!-- Bearing Display -->
+                    <div class="bearing-display" id="bearing-display">---°</div>
+                    
+                    <!-- Compass SVG -->
+                    <svg class="compass-svg" viewBox="0 0 240 240">
+                        <!-- Outer circle -->
+                        <circle cx="120" cy="120" r="100" class="compass-circle"/>
+                        
+                        <!-- Cardinal marks -->
+                        <line x1="120" y1="15" x2="120" y2="25" stroke="#ffffff" stroke-width="2"/>
+                        <line x1="120" y1="215" x2="120" y2="225" stroke="#ffffff" stroke-width="2"/>
+                        <line x1="15" y1="120" x2="25" y2="120" stroke="#ffffff" stroke-width="2"/>
+                        <line x1="215" y1="120" x2="225" y2="120" stroke="#ffffff" stroke-width="2"/>
+                        
+                        <!-- Cardinal labels -->
+                        <text x="120" y="12" class="cardinal">N</text>
+                        <text x="228" y="125" class="cardinal">E</text>
+                        <text x="120" y="235" class="cardinal">S</text>
+                        <text x="12" y="125" class="cardinal">W</text>
+                        
+                        <!-- Center dot -->
+                        <circle cx="120" cy="120" r="5" fill="#ffffff"/>
+                        
+                        <!-- Needle (rotates) -->
+                        <line id="compass-needle" x1="120" y1="120" x2="120" y2="40" 
+                              class="compass-needle"/>
+                        <polygon id="compass-arrow" points="120,40 115,50 125,50" 
+                                 fill="#ffffff" style="transition: transform 0.4s ease; transform-origin: 120px 120px;"/>
+                    </svg>
+                    
+                    <!-- Direction Text -->
+                    <div class="direction-label" id="direction-label">STANDBY</div>
+                    <div class="distance-label" id="distance-label">---</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CONTROLS -->
+        <div class="controls">
+            <!-- ARRAY MOVEMENT -->
+            <div class="control-section">
+                <span class="control-title">Array</span>
+                <div class="arrow-grid">
+                    <button class="control-btn btn-up" onclick="moveArray('up')">▲</button>
+                    <button class="control-btn btn-left" onclick="moveArray('left')">◄</button>
+                    <button class="control-btn btn-center" disabled>+</button>
+                    <button class="control-btn btn-right" onclick="moveArray('right')">►</button>
+                    <button class="control-btn btn-down" onclick="moveArray('down')">▼</button>
+                </div>
+            </div>
+
+            <!-- ROTATION -->
+            <div class="control-section">
+                <span class="control-title">Rotate</span>
+                <button class="control-btn action-btn" onclick="rotateArray(-90)" style="width: 60px;">CCW</button>
+                <button class="control-btn action-btn" onclick="rotateArray(90)" style="width: 60px;">CW</button>
+            </div>
+
+            <!-- ALIGNMENT BAR -->
+            <div class="progress-bar-container">
+                <div class="control-title">ALIGNMENT QUALITY</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+                    <div class="progress-text" id="progress-text">
+                        <span id="progress-value" style="color: #ffffff;">0</span>%
                     </div>
                 </div>
             </div>
-        </main>
 
-        <footer>
-            <div class="controls">
-                <label for="server-url">Server URL:</label>
-                <input type="text" id="server-url" value="ws://localhost:8765">
-                <button id="connect-btn">Connect</button>
+            <!-- ACTIONS -->
+            <div class="control-section">
+                <button class="control-btn action-btn" onclick="resetPosition()">RESET</button>
+                <button class="control-btn action-btn" id="lock-btn" onclick="lockPosition()">LOCK</button>
             </div>
-        </footer>
+        </div>
     </div>
 
-    <script src="app.js"></script>
+    <!-- HELP MODAL -->
+    <div class="modal" id="help-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="modal-title">System Guide</div>
+                <button class="close-btn" onclick="closeHelp()">CLOSE</button>
+            </div>
+            <div class="modal-body">
+                <div class="modal-section">
+                    <h3>Control Modes</h3>
+                    <p><strong>LOCAL MODE</strong> (Development): Arrow controls simulate movement for UI testing. Data stream is from fixed file, so controls don't affect actual neural data. A dashed box shows your simulated position.</p>
+                    <p><strong>LIVE MODE</strong> (Evaluation): Arrow controls send real commands to server, actually moving the array position. Neural data updates based on your movements.</p>
+                    <p>To switch modes, change <code>CONTROL_MODE</code> at top of HTML file.</p>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Overview</h3>
+                    <p>This system provides real-time guidance for optimal placement of a neural electrode array during brain-computer interface surgery.</p>
+                    <p>The system analyzes neural activity patterns to identify functionally tuned regions of the motor cortex and guides the surgical team to position the array for maximum signal quality.</p>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Visual Legend</h3>
+                    <div class="legend-item">
+                        <div class="legend-symbol" style="background: linear-gradient(to right, #000, #fff);">▓</div>
+                        <div class="legend-desc"><strong>Heatmap:</strong> White = high neural activity, Black = no activity</div>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-symbol">+</div>
+                        <div class="legend-desc"><strong>Crosshair:</strong> Target position (center of array)</div>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-symbol">○</div>
+                        <div class="legend-desc"><strong>Circle:</strong> Detected activity centroid</div>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-symbol">↑</div>
+                        <div class="legend-desc"><strong>Compass Needle:</strong> Direction to move array</div>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Keyboard Controls</h3>
+                    <p>
+                        <span class="key-combo">↑</span>
+                        <span class="key-combo">↓</span>
+                        <span class="key-combo">←</span>
+                        <span class="key-combo">→</span>
+                        Move array position
+                    </p>
+                    <p>
+                        <span class="key-combo">R</span>
+                        Rotate array 90° clockwise
+                    </p>
+                    <p>
+                        <span class="key-combo">SHIFT</span> + <span class="key-combo">R</span>
+                        Rotate array 90° counter-clockwise
+                    </p>
+                    <p>
+                        <span class="key-combo">SPACE</span>
+                        Lock/unlock array position
+                    </p>
+                    <p>
+                        <span class="key-combo">ESC</span>
+                        Reset array to center position
+                    </p>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Alignment Score</h3>
+                    <p><strong>0-50:</strong> Array is far from optimal position</p>
+                    <p><strong>50-80:</strong> Approaching target region</p>
+                    <p><strong>80-95:</strong> Good alignment, fine-tuning recommended</p>
+                    <p><strong>95-100:</strong> Optimal alignment achieved</p>
+                </div>
+
+                <div class="modal-section">
+                    <h3>Workflow</h3>
+                    <p>1. Observe the hotspot heatmap to identify regions of high activity</p>
+                    <p>2. Follow the compass guidance to adjust array position</p>
+                    <p>3. Move array using arrow keys or buttons until "ALIGNED" appears</p>
+                    <p>4. When alignment score exceeds 95, lock the position</p>
+                    <p>5. Verify stability for 3-5 seconds before surgical fixation</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LEGEND PANEL (Slide-out) -->
+    <div class="legend-panel" id="legend-panel">
+        <div class="legend-header">VISUAL LEGEND</div>
+        
+        <div class="modal-section">
+            <h3>Heatmap Colors</h3>
+            <div class="legend-item">
+                <div class="legend-symbol" style="background: #ffffff;"></div>
+                <div class="legend-desc">High Activity</div>
+            </div>
+            <div class="legend-item">
+                <div class="legend-symbol" style="background: #888888;"></div>
+                <div class="legend-desc">Medium Activity</div>
+            </div>
+            <div class="legend-item">
+                <div class="legend-symbol" style="background: #000000; border: 1px solid #fff;"></div>
+                <div class="legend-desc">No Activity</div>
+            </div>
+        </div>
+
+        <div class="modal-section">
+            <h3>Markers</h3>
+            <div class="legend-item">
+                <div class="legend-symbol">+</div>
+                <div class="legend-desc">Target Center</div>
+            </div>
+            <div class="legend-item">
+                <div class="legend-symbol">○</div>
+                <div class="legend-desc">Activity Centroid</div>
+            </div>
+        </div>
+
+        <div class="modal-section">
+            <h3>Quick Controls</h3>
+            <p style="color: #cccccc; font-size: 12px; line-height: 1.8;">
+                Arrow Keys: Move<br>
+                R: Rotate 90°<br>
+                Space: Lock<br>
+                Esc: Reset
+            </p>
+        </div>
+
+        <button class="legend-close" onclick="toggleLegend()">CLOSE</button>
+    </div>
+
+    <script>
+        // ====================================================================
+        // CONFIGURATION
+        // ====================================================================
+        const BACKEND_URL = 'ws://localhost:8766';
+        const CONTROL_MODE = 'local';  // 'local' or 'live'
+        const CONTROL_URL = 'ws://localhost:8765/control';  // For live mode
+        
+        let ws = null;
+        let controlWs = null;
+        let canvas = null;
+        let ctx = null;
+        let currentRotation = 0;
+        let isLocked = false;
+        let frameCount = 0;
+        let lastFpsTime = Date.now();
+        
+        // Simulated array position (for local mode)
+        let simulatedPosition = {row: 16, col: 16};
+        let positionHistory = [];
+
+        // ====================================================================
+        // INITIALIZATION
+        // ====================================================================
+        
+        function init() {
+            canvas = document.getElementById('hotspot-canvas');
+            ctx = canvas.getContext('2d');
+            
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            // Update mode badge
+            const modeBadge = document.getElementById('mode-badge');
+            if (CONTROL_MODE === 'live') {
+                modeBadge.textContent = 'LIVE MODE';
+                modeBadge.style.background = '#ffffff';
+                modeBadge.style.color = '#000000';
+            } else {
+                modeBadge.textContent = 'LOCAL MODE';
+            }
+            
+            connectToBackend();
+            
+            // Connect to control endpoint if in live mode
+            if (CONTROL_MODE === 'live') {
+                connectToControl();
+            }
+            
+            document.addEventListener('keydown', handleKeyboard);
+        }
+        
+        function connectToControl() {
+            console.log('Connecting to control endpoint:', CONTROL_URL);
+            controlWs = new WebSocket(CONTROL_URL);
+            
+            controlWs.onopen = () => {
+                console.log('✓ Control endpoint connected');
+            };
+            
+            controlWs.onerror = (error) => {
+                console.error('Control connection error:', error);
+            };
+            
+            controlWs.onclose = () => {
+                console.log('Control endpoint disconnected');
+                // Reconnect after 2 seconds
+                setTimeout(connectToControl, 2000);
+            };
+        }
+
+        function resizeCanvas() {
+            const parent = canvas.parentElement;
+            const size = Math.min(parent.clientWidth - 50, parent.clientHeight - 80);
+            canvas.width = size;
+            canvas.height = size;
+        }
+
+        function connectToBackend() {
+            ws = new WebSocket(BACKEND_URL);
+
+            ws.onopen = () => {
+                document.getElementById('status-dot').classList.add('connected');
+                document.getElementById('status-text').textContent = 'CONNECTED';
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.type === 'processed_data') {
+                    processData(data);
+                }
+            };
+
+            ws.onclose = () => {
+                document.getElementById('status-dot').classList.remove('connected');
+                document.getElementById('status-text').textContent = 'DISCONNECTED';
+                setTimeout(connectToBackend, 2000);
+            };
+        }
+
+        // ====================================================================
+        // DATA PROCESSING
+        // ====================================================================
+        
+        function processData(data) {
+            renderHotspotMap(data.hotspot_map, data.centroid);
+            updateCompass(data.guidance);
+            updateMetrics(data);
+            
+            frameCount++;
+            const now = Date.now();
+            if (now - lastFpsTime >= 1000) {
+                document.getElementById('fps').textContent = frameCount;
+                frameCount = 0;
+                lastFpsTime = now;
+            }
+        }
+
+        // ====================================================================
+        // HEATMAP RENDERING
+        // ====================================================================
+        
+        function renderHotspotMap(hotspotMap, centroid) {
+            const gridSize = hotspotMap.length;
+            const cellSize = canvas.width / gridSize;
+
+            // Clear
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw cells (grayscale)
+            for (let row = 0; row < gridSize; row++) {
+                for (let col = 0; col < gridSize; col++) {
+                    const intensity = hotspotMap[row][col];
+                    const gray = Math.floor(intensity * 255);
+                    
+                    ctx.fillStyle = `rgb(${gray}, ${gray}, ${gray})`;
+                    ctx.fillRect(col * cellSize, row * cellSize, cellSize, cellSize);
+                }
+            }
+
+            // Grid lines
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+            ctx.lineWidth = 0.5;
+            for (let i = 0; i <= gridSize; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * cellSize, 0);
+                ctx.lineTo(i * cellSize, canvas.height);
+                ctx.stroke();
+                
+                ctx.beginPath();
+                ctx.moveTo(0, i * cellSize);
+                ctx.lineTo(canvas.width, i * cellSize);
+                ctx.stroke();
+            }
+
+            // Centroid (white circles)
+            if (centroid) {
+                const x = (centroid[1] + 0.5) * cellSize;
+                const y = (centroid[0] + 0.5) * cellSize;
+                
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(x, y, 22, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(x, y, 16, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(x, y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Target crosshair
+            const cx = 16 * cellSize;
+            const cy = 16 * cellSize;
+            const crossSize = 20;
+            
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(cx - crossSize, cy);
+            ctx.lineTo(cx + crossSize, cy);
+            ctx.moveTo(cx, cy - crossSize);
+            ctx.lineTo(cx, cy + crossSize);
+            ctx.stroke();
+            
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // Draw simulated position (in local mode)
+            if (CONTROL_MODE === 'local') {
+                const simX = (simulatedPosition.col + 0.5) * cellSize;
+                const simY = (simulatedPosition.row + 0.5) * cellSize;
+                
+                // Dashed square showing "your controlled position"
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([8, 8]);
+                const boxSize = cellSize * 3;
+                ctx.strokeRect(
+                    simX - boxSize/2,
+                    simY - boxSize/2,
+                    boxSize,
+                    boxSize
+                );
+                ctx.setLineDash([]);
+                
+                // Small crosshair at simulated position
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+                ctx.lineWidth = 1;
+                const simCrossSize = 10;
+                ctx.beginPath();
+                ctx.moveTo(simX - simCrossSize, simY);
+                ctx.lineTo(simX + simCrossSize, simY);
+                ctx.moveTo(simX, simY - simCrossSize);
+                ctx.lineTo(simX, simY + simCrossSize);
+                ctx.stroke();
+            }
+        }
+
+        // ====================================================================
+        // COMPASS UPDATE
+        // ====================================================================
+        
+        function updateCompass(guidance) {
+            const needle = document.getElementById('compass-needle');
+            const arrow = document.getElementById('compass-arrow');
+            const dirLabel = document.getElementById('direction-label');
+            const distLabel = document.getElementById('distance-label');
+            const bearing = document.getElementById('bearing-display');
+
+            if (guidance.direction === 'CENTERED') {
+                needle.style.display = 'none';
+                arrow.style.display = 'none';
+                dirLabel.textContent = 'ALIGNED';
+                dirLabel.className = 'direction-label centered';
+                distLabel.textContent = 'OPTIMAL POSITION';
+                bearing.textContent = '---';
+            } else if (guidance.direction === 'NO SIGNAL') {
+                needle.style.display = 'none';
+                arrow.style.display = 'none';
+                dirLabel.textContent = 'NO SIGNAL';
+                dirLabel.className = 'direction-label';
+                distLabel.textContent = '---';
+                bearing.textContent = '---';
+            } else {
+                needle.style.display = 'block';
+                arrow.style.display = 'block';
+                dirLabel.textContent = guidance.direction;
+                dirLabel.className = 'direction-label';
+                distLabel.textContent = `${guidance.distance.toFixed(1)} CHANNELS`;
+
+                // Calculate bearing (0° = North = Up)
+                let angle = 0;
+                switch (guidance.direction) {
+                    case 'UP': angle = 0; break;
+                    case 'RIGHT': angle = 90; break;
+                    case 'DOWN': angle = 180; break;
+                    case 'LEFT': angle = 270; break;
+                }
+                
+                bearing.textContent = angle.toString().padStart(3, '0') + '°';
+                
+                // Rotate needle
+                needle.style.transform = `rotate(${angle}deg)`;
+                arrow.style.transform = `rotate(${angle}deg)`;
+            }
+        }
+
+        function updateMetrics(data) {
+            // Score in header
+            const score = Math.round(data.guidance.score);
+            document.getElementById('header-score').textContent = score;
+            
+            // Progress bar
+            const fill = document.getElementById('progress-fill');
+            const valueSpan = document.getElementById('progress-value');
+            fill.style.width = `${score}%`;
+            valueSpan.textContent = score;
+            valueSpan.style.color = score > 50 ? '#000000' : '#ffffff';
+        }
+
+        // ====================================================================
+        // CONTROLS
+        // ====================================================================
+        
+        function moveArray(direction) {
+            if (isLocked) {
+                console.log('Position locked - cannot move');
+                return;
+            }
+            
+            if (CONTROL_MODE === 'live') {
+                // Live mode - send to control endpoint
+                sendControlCommand(direction);
+            } else {
+                // Local mode - simulate movement
+                simulateArrayMovement(direction);
+            }
+            
+            // Visual feedback
+            flashButton(direction);
+        }
+        
+        function sendControlCommand(direction) {
+            /**
+             * Send movement command to live server control endpoint.
+             * This actually moves the array during live evaluation.
+             */
+            if (!controlWs || controlWs.readyState !== WebSocket.OPEN) {
+                console.error('Control WebSocket not connected');
+                return;
+            }
+            
+            const keyMap = {
+                'up': 'up',
+                'down': 'down',
+                'left': 'left',
+                'right': 'right'
+            };
+            
+            const key = keyMap[direction];
+            
+            // Send key press
+            controlWs.send(JSON.stringify({
+                type: 'key',
+                key: key,
+                pressed: true
+            }));
+            
+            // Send key release after 100ms
+            setTimeout(() => {
+                if (controlWs && controlWs.readyState === WebSocket.OPEN) {
+                    controlWs.send(JSON.stringify({
+                        type: 'key',
+                        key: key,
+                        pressed: false
+                    }));
+                }
+            }, 100);
+            
+            console.log('Sent control command:', direction);
+        }
+        
+        function simulateArrayMovement(direction) {
+            /**
+             * Simulate array movement locally (development mode).
+             * This doesn't affect real data, just tracks position for UI.
+             */
+            const step = 1;  // Move 1 grid unit
+            
+            switch(direction) {
+                case 'up':
+                    simulatedPosition.row = Math.max(0, simulatedPosition.row - step);
+                    break;
+                case 'down':
+                    simulatedPosition.row = Math.min(31, simulatedPosition.row + step);
+                    break;
+                case 'left':
+                    simulatedPosition.col = Math.max(0, simulatedPosition.col - step);
+                    break;
+                case 'right':
+                    simulatedPosition.col = Math.min(31, simulatedPosition.col + step);
+                    break;
+            }
+            
+            // Add to history
+            positionHistory.push({...simulatedPosition, time: Date.now()});
+            if (positionHistory.length > 50) {
+                positionHistory.shift();
+            }
+            
+            console.log(`Simulated array position: (${simulatedPosition.row}, ${simulatedPosition.col})`);
+            
+            // Could add visual overlay showing simulated position
+            // drawSimulatedPosition();
+        }
+        
+        function flashButton(direction) {
+            /**
+             * Visual feedback when button is pressed.
+             */
+            const btnClass = '.btn-' + direction;
+            const btn = document.querySelector(btnClass);
+            if (btn) {
+                btn.style.background = '#ffffff';
+                btn.style.color = '#000000';
+                setTimeout(() => {
+                    btn.style.background = 'transparent';
+                    btn.style.color = '#ffffff';
+                }, 150);
+            }
+        }
+
+        function rotateArray(degrees) {
+            if (isLocked) return;
+            currentRotation = (currentRotation + degrees + 360) % 360;
+            document.getElementById('rotation').textContent = currentRotation + '°';
+        }
+
+        function resetPosition() {
+            currentRotation = 0;
+            isLocked = false;
+            simulatedPosition = {row: 16, col: 16};
+            positionHistory = [];
+            
+            document.getElementById('lock-btn').textContent = 'LOCK';
+            document.getElementById('lock-btn').classList.remove('locked');
+            updateButtonStates();
+            
+            console.log('Position reset to center');
+        }
+
+        function lockPosition() {
+            isLocked = !isLocked;
+            const btn = document.getElementById('lock-btn');
+            
+            if (isLocked) {
+                btn.textContent = 'LOCKED';
+                btn.classList.add('locked');
+            } else {
+                btn.textContent = 'LOCK';
+                btn.classList.remove('locked');
+            }
+            
+            updateButtonStates();
+        }
+
+        function updateButtonStates() {
+            document.querySelectorAll('.btn-up, .btn-down, .btn-left, .btn-right').forEach(btn => {
+                btn.disabled = isLocked;
+            });
+        }
+
+        function handleKeyboard(e) {
+            if (isLocked && e.key !== ' ' && e.key !== 'Escape') return;
+            
+            switch(e.key) {
+                case 'ArrowUp': 
+                    e.preventDefault(); 
+                    moveArray('up'); 
+                    break;
+                case 'ArrowDown': 
+                    e.preventDefault(); 
+                    moveArray('down'); 
+                    break;
+                case 'ArrowLeft': 
+                    e.preventDefault(); 
+                    moveArray('left'); 
+                    break;
+                case 'ArrowRight': 
+                    e.preventDefault(); 
+                    moveArray('right'); 
+                    break;
+                case 'r': 
+                    rotateArray(90); 
+                    break;
+                case 'R': 
+                    rotateArray(e.shiftKey ? -90 : 90); 
+                    break;
+                case ' ': 
+                    e.preventDefault(); 
+                    lockPosition(); 
+                    break;
+                case 'Escape': 
+                    e.preventDefault(); 
+                    resetPosition(); 
+                    break;
+            }
+        }
+
+        // ====================================================================
+        // MODALS
+        // ====================================================================
+        
+        function openHelp() {
+            document.getElementById('help-modal').classList.add('active');
+        }
+
+        function closeHelp() {
+            document.getElementById('help-modal').classList.remove('active');
+        }
+
+        function toggleLegend() {
+            document.getElementById('legend-panel').classList.toggle('open');
+        }
+
+        // Click outside modal to close
+        document.addEventListener('click', (e) => {
+            const modal = document.getElementById('help-modal');
+            if (e.target === modal) {
+                closeHelp();
+            }
+        });
+
+        // ====================================================================
+        // START
+        // ====================================================================
+        
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
 </body>
 </html>

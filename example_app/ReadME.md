@@ -1,0 +1,1 @@
+For backend run python integrated_backend.py & for frontend run uv run brainstorm-serve 
