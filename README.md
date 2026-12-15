@@ -78,20 +78,24 @@ Open http://localhost:3000. The browser sends a start action to ws://localhost:8
 
 The configured channel count and sampling rate describe the input configuration, not measured throughput. No validated localization accuracy or clinical performance is claimed.
 
-From requirements/ install requirements.txt and pytest, pytest-asyncio and httpx. Run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -q`. The local run passed 53 tests with 9 skipped.
+From requirements/ install requirements.txt and pytest, pytest-asyncio and httpx. Run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -q`. The local run passed 65 tests with 9 skipped (the skips need a dataset under requirements/data/). The standalone WebSocket probe requires a running server. Regression tests target the vectorized processor, actual tuning maps, causal filter state and isolation of filter state between sessions. Region object detection and the retired per-sample API are outside this coverage.
 
-The WebSocket message format is defined once in [contracts/stream_contract.json](contracts/stream_contract.json). `requirements/tests/test_stream_contract.py` replays a stubbed dataset and validates every emitted message against it, and `npm test` in frontend/ checks that the frontend validator in `lib/streamContract.ts` matches the same file. In frontend/, `npm run typecheck`, `npm run lint` and `npm run build` are also available. The standalone WebSocket probe requires a running server. Regression tests now target the vectorized processor, actual tuning maps and causal filter state. Region object detection and the retired per-sample API are outside this coverage.
+The WebSocket message format is defined once in [contracts/stream_contract.json](contracts/stream_contract.json). `requirements/tests/test_stream_contract.py` replays a stubbed dataset and validates every emitted message against it, and `npm test` in frontend/ checks that the frontend validator in `lib/streamContract.ts` matches the same file. In frontend/, `npm run typecheck`, `npm run lint` and `npm run build` are also available.
 
-Run `OPENBLAS_NUM_THREADS=1 python evaluate.py` for a seed-42 synthetic smoke test. Two runs produced identical metrics. The trainer uses chronological 80/20 train/test splits, estimates baseline power on the initial training segment and tunes threshold and smoothing on the final fifth of training. The decoder fits all training windows. The test uses 33-sample windows, first-sample labels and a strict five-cell radius.
+### Offline evaluation (synthetic data only)
 
-| Synthetic held-out result | Value |
-| --- | --- |
-| Hits | 3 of 16 windows (18.75%) |
-| Mean detected peak distance | 16.34 grid cells |
-| Horizontal velocity RMSE | 0.2693 fixture units |
-| Vertical velocity RMSE | 0 (constant zero target, uninformative) |
+Run `OPENBLAS_NUM_THREADS=1 python evaluate.py` from requirements/. It writes [requirements/results/evaluation_synthetic.json](requirements/results/evaluation_synthetic.json); two runs produced byte-identical files. The trainer uses a chronological 80/20 train/test split, estimates baseline power on the first 2 s of training data, tunes threshold and smoothing on the final fifth of training and fits the velocity decoder on all training windows. The test uses 33-sample windows, labels at each window's first sample and a strict five-cell radius.
 
-This deliberately simple alternating horizontal fixture exposes poor localization. Use `python evaluate.py --dataset medium` with authorized, sample-aligned labels for a separate offline experiment. The replay processor uses rolling normalization and does not apply the offline decoder. No recorded-data score or clinical validation is available.
+The fixtures are generated noise plus a 100 Hz sinusoid on a 5x5 patch whose location encodes the movement direction. They are not neural recordings, and these numbers say nothing about performance on real data. Five seeds (42-46), 16 held-out windows each:
+
+| Fixture | Dwell (windows) | Pipeline hits | Raw max-power hit rate | Random-guess hit rate | Velocity RMSE vx / vy | Mean-predictor RMSE vx / vy |
+| --- | --- | --- | --- | --- | --- | --- |
+| alternating | 1 | 10/80 (12.5%) | 100% | 6.7% | 0.235 / 0.000 | 1.000 / 0.000 |
+| alternating | 5 | 54/80 (67.5%) | 100% | 6.7% | 0.319 / 0.000 | 1.017 / 0.000 |
+| four_direction | 1 | 72/80 (90.0%) | 100% | 6.7% | 0.238 / 0.245 | 0.707 / 0.707 |
+| four_direction | 5 | 73/80 (91.2%) | 100% | 6.7% | 0.243 / 0.264 | 0.640 / 0.791 |
+
+The filtered, baseline-normalised peak detector does worse than taking the unfiltered maximum-power channel on every fixture. On the alternating fixture it is close to chance. Diagnosis on seed 42: the 2 s calibration segment contains task activity, so per-channel z-scoring gives the active patch a z of about +1 and the inactive one about -1, while noise-only channels, whose baseline standard deviation is tiny, reach single-channel z values of 4-7. Temporal smoothing then mixes in the previous window's opposite sign, and after spatial smoothing noise peaks often exceed the target patch. A baseline taken from rest periods might help but has not been tested. The velocity decoder has lower RMSE than predicting the mean training velocity on every fixture. Use `python evaluate.py --dataset <name>` with an authorized dataset that has sample-aligned labels for a separate offline experiment. The replay processor uses rolling normalization and does not apply the offline decoder. No recorded-data score or clinical validation is available.
 
 See [evaluation plan](docs/EVALUATION.md) for the experiments needed to establish reproducible performance.
 
