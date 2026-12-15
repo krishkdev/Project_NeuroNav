@@ -20,6 +20,8 @@ Define ground-truth matching tolerance and negative windows before evaluating. R
 ## Implementation checklist
 
 - [x] Replace forced baseline statistics with training-only calibration.
+- [x] Calibrate the detector baseline on settled, labelled rest windows (first-2 s fallback without them).
+- [ ] Stop the detector reporting a peak on rest windows (needs an absolute activation threshold).
 - [x] Restore parameter optimization and evaluate on a separate validation set (small grid over threshold and smoothing).
 - [ ] Confirm that experimental trackers are actually integrated before comparing them.
 - [x] Align the frontend WebSocket endpoint and message schema with the backend (contracts/stream_contract.json).

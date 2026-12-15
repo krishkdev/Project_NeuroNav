@@ -1,7 +1,8 @@
 """Reproducible offline evaluation of hotspot localization and velocity decoding.
 
 Uses ModelTrainer's chronological protocol: first 80% of samples for training
-(baseline from its first 2 s, threshold/smoothing tuned on its last fifth,
+(baseline from labelled rest windows in its first 80%, or its first 2 s when
+there are fewer than two; threshold/smoothing tuned on its last fifth,
 decoder fit on all of it), last 20% held out for testing. Model artifacts are
 written to a temporary directory, never to models/.
 
@@ -38,24 +39,32 @@ def synthetic(seed=42, windows=80, dwell=1, fixture="alternating"):
     """Gaussian noise (sd 0.1) on 1024 channels plus a 100 Hz, amplitude-1 sine on
     a 5x5 patch whose location encodes the movement direction. The direction
     changes every `dwell` windows: alternating cycles vx_neg/vx_pos; four_direction
-    cycles vx_pos, vx_neg, vy_pos, vy_neg. seed=42, dwell=1, alternating is the
-    fixture from the original evaluate.py."""
+    cycles vx_pos, vx_neg, vy_pos, vy_neg. The *_rest variants put a rest block
+    (no patch active, vx = vy = 0) before every movement, like an inter-trial
+    interval. seed=42, dwell=1, alternating is the fixture from the original
+    evaluate.py."""
     order = {"alternating": ["vx_neg", "vx_pos"],
-             "four_direction": ["vx_pos", "vx_neg", "vy_pos", "vy_neg"]}[fixture]
+             "four_direction": ["vx_pos", "vx_neg", "vy_pos", "vy_neg"],
+             "alternating_rest": ["rest", "vx_neg", "rest", "vx_pos"],
+             "four_direction_rest": ["rest", "vx_pos", "rest", "vx_neg", "rest", "vy_pos", "rest", "vy_neg"],
+             }[fixture]
     rng = np.random.default_rng(seed)
     n = windows * WINDOW
     data = rng.normal(0, .1, (n, 1024))
     labels_per_window = [order[(w // dwell) % len(order)] for w in range(windows)]
     direction = np.repeat(labels_per_window, WINDOW)
     wave = np.sin(2 * np.pi * 100 * np.arange(n) / settings.SAMPLING_RATE)
-    for name in order:
+    for name in dict.fromkeys(order):
+        if name == "rest":
+            continue
         r0, c0 = CENTERS[name]
         active = direction == name
         for r in range(r0 - 2, r0 + 3):
             for c in range(c0 - 2, c0 + 3):
                 data[:, 32 * r + c] += wave * active
-    vx = np.array([DIRECTIONS[d][0] for d in direction])
-    vy = np.array([DIRECTIONS[d][1] for d in direction])
+    still = (0., 0.)
+    vx = np.array([DIRECTIONS.get(d, still)[0] for d in direction])
+    vy = np.array([DIRECTIONS.get(d, still)[1] for d in direction])
     cols = {"vx": vx, "vy": vy}
     for name, (r, c) in CENTERS.items():
         cols[f"{name}_center_row"], cols[f"{name}_center_col"] = r, c
@@ -113,7 +122,7 @@ def summarize(runs):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", default="synthetic")
-    parser.add_argument("--fixtures", default="alternating,four_direction")
+    parser.add_argument("--fixtures", default="alternating,four_direction,alternating_rest,four_direction_rest")
     parser.add_argument("--dwells", default="1,5", help="windows per direction")
     parser.add_argument("--seeds", default="42,43,44,45,46")
     parser.add_argument("--windows", type=int, default=80)
@@ -122,7 +131,7 @@ def main():
     sys.stdout.reconfigure(errors="replace")  # trainer prints emoji; cp1252 consoles crash otherwise
 
     protocol = {
-        "split": "chronological: first 80% train (baseline = first 2 s, tuning = last fifth), last 20% test",
+        "split": "chronological: first 80% train (baseline = rest windows of its first 80%, else first 2 s; tuning = last fifth), last 20% test",
         "window_samples": WINDOW, "sampling_rate_hz": settings.SAMPLING_RATE,
         "hit_definition": f"detected peak strictly within {RADIUS} grid cells of labelled centre at window's first sample",
     }
