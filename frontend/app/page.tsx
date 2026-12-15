@@ -6,7 +6,6 @@ import { NeuralHeatmap } from "@/components/NeuralHeatmap"; // Make sure this co
 import { playSound } from "@/utils/audio";
 import { 
   Activity, 
-  Battery, 
   Wifi, 
   AlertTriangle, 
   Loader2, 
@@ -83,9 +82,6 @@ export default function Home() {
             <div className={`flex items-center gap-2 ${isConnected ? 'text-green-500' : 'text-orange-500'}`}>
                 <Wifi size={18} /> {isConnected ? "PARQUET REPLAY" : simulated ? "SIMULATED" : "OFFLINE"}
             </div>
-            <div className="flex items-center gap-2">
-                <Battery size={18} /> 98%
-            </div>
             <Menu className="cursor-pointer hover:opacity-80" />
         </div>
       </header>
@@ -96,11 +92,11 @@ export default function Home() {
         {/* 🧭 LEFT PANEL: Compass & Status (Primary View) */}
         <div className={`flex-[2] rounded-3xl border relative flex items-center justify-center transition-all duration-500 ${data.locked ? 'bg-green-500/10 border-green-500/50' : cardClasses}`}>
             
-            {/* Huge Status Text for Surgeon visibility at 6ft */}
+            {/* Guidance state */}
             <div className="absolute top-8 left-8 z-10">
-                <p className="text-gray-500 text-sm font-mono uppercase">Probe Status</p>
+                <p className="text-gray-500 text-sm font-mono uppercase">Guidance status</p>
                 <h2 className={`text-6xl font-black mt-2 tracking-tighter ${data.locked ? 'text-green-500 drop-shadow-lg' : (isDark ? 'text-white' : 'text-gray-900')}`}>
-                    {data.status}
+                    {error ? "OFFLINE" : data.status}
                 </h2>
                 {data.locked && <p className="text-green-500/80 font-mono mt-1 animate-pulse">● TARGET ACQUIRED</p>}
             </div>
@@ -129,12 +125,12 @@ export default function Home() {
                 <NeuralHeatmap grid={data.heatmap} />
             </div>
 
-            {/* Surgical Advisory (Clear Instructions) */}
+            {/* Replay provenance */}
             <div className={`h-40 rounded-3xl border-2 p-6 flex items-center justify-center text-center transition-all duration-300 ${data.locked ? 'bg-green-600 border-green-400 text-white scale-105 shadow-xl' : (isDark ? 'bg-[#1e1e24] border-gray-700' : 'bg-gray-100 border-gray-300')}`}>
                 <div>
                     <p className={`text-sm uppercase font-mono mb-2 ${data.locked ? 'text-green-100' : 'text-gray-500'}`}>REPLAY STATUS</p>
                     <p className={`text-3xl font-bold leading-tight ${data.locked ? 'text-white' : 'text-blue-500'}`}>
-                        {data.locked ? "HOLD POSITION" : "SCANNING AREA..."}
+                        {simulated ? "Generated signals" : error || "Parquet replay"}
                     </p>
                 </div>
             </div>
