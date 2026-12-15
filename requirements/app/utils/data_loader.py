@@ -1,11 +1,15 @@
 """
 Data loading utilities for parquet files
 """
+import json
 import pandas as pd
 import numpy as np
 from pathlib import Path
 from typing import Optional, Tuple
 from ..config import settings
+
+# Must match "sources" in contracts/stream_contract.json.
+DATA_SOURCES = ("recorded", "synthetic", "unspecified")
 
 
 class DataLoader:
@@ -20,6 +24,21 @@ class DataLoader:
             raise ValueError("Invalid dataset name")
         return settings.DATA_DIR / difficulty
     
+    @classmethod
+    def get_provenance(cls, difficulty: str) -> str:
+        """Return the declared data source of a dataset.
+
+        Parquet files carry no reliable provenance, so a dataset is only labelled
+        "recorded" or "synthetic" when its directory has a provenance.json with
+        {"source": "recorded" | "synthetic"}. Anything else is "unspecified".
+        """
+        path = cls.get_data_path(difficulty) / "provenance.json"
+        try:
+            source = json.loads(path.read_text(encoding="utf-8")).get("source")
+        except (OSError, ValueError, AttributeError):
+            return "unspecified"
+        return source if source in DATA_SOURCES else "unspecified"
+
     @classmethod
     def list_difficulties(cls) -> list[dict]:
         """List all available difficulty levels with metadata"""
