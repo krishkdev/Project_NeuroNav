@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { parseServerMessage, SOURCE_LABEL, type DataSource } from '@/lib/streamContract';
+
 export const simulated = process.env.NEXT_PUBLIC_SIMULATE === 'true';
 
 export type NeuroState = {
@@ -9,18 +11,26 @@ export type NeuroState = {
   status: 'SEARCHING' | 'ADJUSTING' | 'LOCKED';
 };
 
+/** Where the displayed signals come from. "browser-simulation" is generated in
+ *  the page; the others are reported by the backend for a dataset replay. */
+export type SignalSource = DataSource | 'browser-simulation';
+
+export const sourceLabel = (source: SignalSource | null) =>
+  source === 'browser-simulation' ? 'Browser simulation · generated signals'
+    : source ? SOURCE_LABEL[source] : 'No data source';
+
 const empty: NeuroState = { vx: 0, vy: 0, locked: false, heatmap: [], status: 'SEARCHING' };
 
 export const useNeuroData = () => {
   const [data, setData] = useState(empty);
   const [isConnected, setConnected] = useState(false);
-  const [isLoading, setLoading] = useState(true);
+  const [isLoading, setLoading] = useState(!simulated);
   const [error, setError] = useState<string | null>(null);
+  const [source, setSource] = useState<SignalSource | null>(simulated ? 'browser-simulation' : null);
 
   useEffect(() => {
     let active = true;
     if (simulated) {
-      setLoading(false);
       let tick = 0;
       const id = setInterval(() => {
         const vx = Math.sin(tick / 20), vy = Math.cos(tick / 20);
@@ -48,31 +58,27 @@ export const useNeuroData = () => {
     }));
     ws.onmessage = ({data}) => {
       if (!active) return;
+      let msg;
       try {
-        const frame = JSON.parse(data);
-        if (frame.type === 'error') return finish('Replay failed. Check dataset availability.');
-        if (frame.type === 'stream_complete') return finish('Replay complete');
-        if (frame.type !== 'frame') return;
-        const {offset_row: vy, offset_col: vx, status} = frame.guidance;
-        const {heatmap} = frame;
-        if (![vx, vy].every(Number.isFinite) ||
-            !['ADJUSTING', 'LOCKED', 'SEARCHING'].includes(status) ||
-            !Array.isArray(heatmap) || heatmap.length !== 32 ||
-            !heatmap.every(row => Array.isArray(row) && row.length === 32 && row.every(Number.isFinite))) {
-          return finish('Invalid replay frame');
-        }
-        clearTimeout(timer);
-        const locked = status === 'LOCKED';
-        setData({vx, vy, status, locked, heatmap});
-        setConnected(true);
-        setLoading(false);
+        msg = parseServerMessage(JSON.parse(data));
       } catch {
-        finish('Invalid replay frame');
+        return finish('Invalid replay message');
       }
+      if (!msg) return;
+      if (msg.type === 'error') return finish('Replay failed. Check dataset availability.');
+      if (msg.type === 'stream_complete') return finish('Replay complete');
+      if (msg.type === 'stream_started') return setSource(msg.source);
+      if (msg.type !== 'frame') return;
+      clearTimeout(timer);
+      const {offset_row: vy, offset_col: vx, status} = msg.guidance;
+      setSource(msg.source);
+      setData({vx, vy, status, locked: status === 'LOCKED', heatmap: msg.heatmap});
+      setConnected(true);
+      setLoading(false);
     };
     ws.onerror = ws.onclose = () => finish('Stream disconnected');
     return () => { active = false; clearTimeout(timer); ws.close(); };
   }, []);
 
-  return { data, isConnected, isLoading, error };
+  return { data, isConnected, isLoading, error, source };
 };

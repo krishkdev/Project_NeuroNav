@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from 'react';
-import { simulated, useNeuroData } from "@/hooks/useNeuroData";
+import { simulated, sourceLabel, useNeuroData } from "@/hooks/useNeuroData";
 import { NeuroCompass } from "@/components/NeuroCompass";
 import { NeuralHeatmap } from "@/components/NeuralHeatmap"; // Make sure this component exists
 import { playSound } from "@/utils/audio";
@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 export default function Home() {
-  const { data, isConnected, isLoading, error } = useNeuroData();
+  const { data, isConnected, isLoading, error, source } = useNeuroData();
   const [isDark, setIsDark] = useState(true); // Default to Dark Mode
 
   // 🔊 Sound Effect Trigger on Status Change
@@ -55,7 +55,7 @@ export default function Home() {
       {!isConnected && (
         <div className="bg-red-500/10 border-b border-red-500/20 text-red-500 px-4 py-1 text-center font-mono text-xs flex justify-center items-center gap-2">
             <AlertTriangle size={14} />
-            {simulated ? "SIMULATION · generated signals" : error}
+            {simulated ? sourceLabel(source) : error}
         </div>
       )}
 
@@ -80,7 +80,7 @@ export default function Home() {
 
             {/* Status Icons */}
             <div className={`flex items-center gap-2 ${isConnected ? 'text-green-500' : 'text-orange-500'}`}>
-                <Wifi size={18} /> {isConnected ? "PARQUET REPLAY" : simulated ? "SIMULATED" : "OFFLINE"}
+                <Wifi size={18} /> {isConnected || simulated ? sourceLabel(source).toUpperCase() : "OFFLINE"}
             </div>
             <Menu className="cursor-pointer hover:opacity-80" />
         </div>
@@ -130,7 +130,7 @@ export default function Home() {
                 <div>
                     <p className={`text-sm uppercase font-mono mb-2 ${data.locked ? 'text-green-100' : 'text-gray-500'}`}>REPLAY STATUS</p>
                     <p className={`text-3xl font-bold leading-tight ${data.locked ? 'text-white' : 'text-blue-500'}`}>
-                        {simulated ? "Generated signals" : error || "Parquet replay"}
+                        {error || sourceLabel(source)}
                     </p>
                 </div>
             </div>

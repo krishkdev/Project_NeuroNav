@@ -63,7 +63,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The browser sends a start action to ws://localhost:8000/ws/stream. Set NEXT_PUBLIC_STREAM_URL or NEXT_PUBLIC_DIFFICULTY before starting Next.js to override the endpoint or medium dataset. The heatmap shows a Parquet replay. File format alone cannot establish whether the underlying signals were recorded or generated. The X/Y indicators are guidance offsets, not decoded velocities. Set NEXT_PUBLIC_SIMULATE=true for explicitly labeled generated signals. Connection failures stop replay.
+Open http://localhost:3000. The browser sends a start action to ws://localhost:8000/ws/stream. Set NEXT_PUBLIC_STREAM_URL or NEXT_PUBLIC_DIFFICULTY before starting Next.js to override the endpoint or medium dataset. The heatmap shows a Parquet replay. File format alone cannot establish whether the underlying signals were recorded or generated, so every `stream_started` and `frame` message carries a `source` field that is `recorded` or `synthetic` only when the dataset directory contains `provenance.json` with `{"source": "recorded"}` or `{"source": "synthetic"}`, and `unspecified` otherwise. The UI shows this label in the header and status panel. The X/Y indicators are guidance offsets, not decoded velocities. Set NEXT_PUBLIC_SIMULATE=true for explicitly labeled generated signals. Connection failures stop replay.
 
 ## Repository map
 
@@ -78,7 +78,9 @@ Open http://localhost:3000. The browser sends a start action to ws://localhost:8
 
 The configured channel count and sampling rate describe the input configuration, not measured throughput. No validated localization accuracy or clinical performance is claimed.
 
-From requirements/ install requirements.txt and pytest, pytest-asyncio and httpx. Run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -q`. The local run passed 53 tests with 9 skipped. The standalone WebSocket probe requires a running server. Regression tests now target the vectorized processor, actual tuning maps and causal filter state. Region object detection and the retired per-sample API are outside this coverage.
+From requirements/ install requirements.txt and pytest, pytest-asyncio and httpx. Run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -q`. The local run passed 53 tests with 9 skipped.
+
+The WebSocket message format is defined once in [contracts/stream_contract.json](contracts/stream_contract.json). `requirements/tests/test_stream_contract.py` replays a stubbed dataset and validates every emitted message against it, and `npm test` in frontend/ checks that the frontend validator in `lib/streamContract.ts` matches the same file. In frontend/, `npm run typecheck`, `npm run lint` and `npm run build` are also available. The standalone WebSocket probe requires a running server. Regression tests now target the vectorized processor, actual tuning maps and causal filter state. Region object detection and the retired per-sample API are outside this coverage.
 
 Run `OPENBLAS_NUM_THREADS=1 python evaluate.py` for a seed-42 synthetic smoke test. Two runs produced identical metrics. The trainer uses chronological 80/20 train/test splits, estimates baseline power on the initial training segment and tunes threshold and smoothing on the final fifth of training. The decoder fits all training windows. The test uses 33-sample windows, first-sample labels and a strict five-cell radius.
 
