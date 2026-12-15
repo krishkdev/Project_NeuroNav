@@ -109,12 +109,14 @@ class StreamSession:
             # 1. Load Data
             print(f"📂 Loading data for difficulty: {self.difficulty}")
             data, ground_truth = DataLoader.load_data(self.difficulty)
+            source = DataLoader.get_provenance(self.difficulty)
             n_samples = len(data)
             print(f"✅ Loaded {n_samples} samples")
             
             # Notify Client
             await self.send({
                 "type": "stream_started",
+                "source": source,
                 "difficulty": self.difficulty,
                 "n_samples": n_samples,
                 "duration_seconds": n_samples / settings.SAMPLING_RATE
@@ -134,7 +136,7 @@ class StreamSession:
             frame_count = 0
             
             # 4. Main High-Speed Loop
-            while self.state == StreamState.STREAMING and sample_idx < n_samples:
+            while self.state in (StreamState.STREAMING, StreamState.PAUSED) and sample_idx < n_samples:
                 loop_start_time = asyncio.get_event_loop().time()
                 
                 # Handle Pause
@@ -154,6 +156,8 @@ class StreamSession:
                 # C. Send Result
                 if result:
                     # Add progress & ground truth
+                    result['type'] = 'frame'
+                    result['source'] = source
                     result['progress'] = sample_idx / n_samples
                     
                     if ground_truth is not None:
@@ -195,12 +199,19 @@ class StreamSession:
 
     async def handle_start(self, data: dict):
         """Handle start command"""
-        if self.state == StreamState.STREAMING:
+        if self.state in (StreamState.STREAMING, StreamState.PAUSED):
             await self.send_error("Already streaming. Send 'stop' first.")
             return
         
+        try:
+            speed = float(data.get("speed", 1.0))
+        except (TypeError, ValueError):
+            speed = float("nan")
+        if not 0 < speed <= 100:
+            await self.send_error("speed must be a number in (0, 100]")
+            return
         self.difficulty = data.get("difficulty", settings.DEFAULT_DIFFICULTY)
-        self.speed = float(data.get("speed", 1.0))
+        self.speed = speed
         self.state = StreamState.STREAMING
         
         print(f"▶️ Starting stream: {self.difficulty} @ {self.speed}x speed")
@@ -266,6 +277,7 @@ async def websocket_endpoint(websocket: WebSocket):
         # Send welcome message
         await session.send({
             "type": "connected",
+            "contract_version": 1,
             "message": "Connected to Compass Backend",
             "config": {
                 "sampling_rate": settings.SAMPLING_RATE,

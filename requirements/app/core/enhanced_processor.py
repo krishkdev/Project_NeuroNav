@@ -11,7 +11,7 @@ from ..models.schemas import EnhancedFrame, Hotspot, Guidance, GuidanceStatus
 from ..utils.channel_utils import reshape_to_grid
 
 # Advanced Components
-from .filters import filter_bank
+from .filters import FilterBank
 from .data_cleaner import DataCleaner
 from .math_utils import RLNavigator, GradientFieldAnalyzer
 from .kalman_tracker import MultiHotspotTracker, SingleHotspotTracker
@@ -31,12 +31,16 @@ class EnhancedSignalProcessor:
         self.use_rl = use_rl_guidance
         self.use_gmm = use_gmm_clustering
         
-        self.filter_bank = filter_bank
+        self.filter_bank = FilterBank()
         self.cleaner = DataCleaner()
         self.gradient_analyzer = GradientFieldAnalyzer()
         self.rl_agent = RLNavigator() if use_rl_guidance else None
         self.kalman = SingleHotspotTracker() if use_kalman_filter else None
         self.gmm = TemporalGMMTracker() if use_gmm_clustering else None
+
+    def reset(self):
+        self.__init__(use_kalman_filter=self.use_kalman, use_gmm_clustering=self.use_gmm,
+                      use_rl_guidance=self.use_rl)
 
     def process_chunk(self, data: np.ndarray, start_time: float, velocities=None) -> List[EnhancedFrame]:
         # 1. Clean (Vectorized)
@@ -103,6 +107,7 @@ class EnhancedSignalProcessor:
             timestamp=start_time, activation_map=activation.tolist(), hotspots=hotspots,
             guidance=guidance, bad_channels=bad_chans, filtered_positions=[{"row": filt_r, "col": filt_c}]
         )
+        self.state.frame_count += 1
         return [frame]
 
 def create_enhanced_processor(**kwargs):

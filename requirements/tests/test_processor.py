@@ -10,7 +10,7 @@ import sys
 # Add parent to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.core.signal_processor import SignalProcessor, create_processor, ProcessorState
+from app.core.signal_processor import SignalProcessor, create_processor
 from app.core.data_cleaner import DataCleaner, ChannelStatus
 from app.core.filters import FilterBank, filter_bank
 from app.core.math_utils import (
@@ -62,9 +62,9 @@ class TestFilterBank:
     def test_filter_creation(self):
         """Test filter bank initialization"""
         fb = FilterBank()
-        assert fb.b_highgamma is not None
-        assert fb.a_highgamma is not None
-        assert fb.b_notch is not None
+        assert fb.sos_highgamma.shape[1] == 6
+        assert fb.gamma_filter.zi.shape[-1] == settings.N_CHANNELS
+        assert fb.sos_notch is not None
     
     def test_highgamma_extraction(self):
         """Test high-gamma power extraction"""
@@ -100,11 +100,11 @@ class TestFilterBank:
         data = np.tile(signal[:, np.newaxis], (1, 1024))
         
         # Apply notch filter
-        filtered = fb.apply_notch(data)
+        filtered = fb.notch_filter.process(data)
         
         # Power should be significantly reduced
         power_before = np.var(data)
-        power_after = np.var(filtered)
+        power_after = np.var(filtered[250:])
         
         assert power_after < power_before * 0.1
 
@@ -144,12 +144,10 @@ class TestDataCleaner:
         # Should no longer be zero
         assert not np.allclose(interpolated[:, bad_ch], 0)
         
-        # Should be similar to neighbors
-        row, col = channel_to_grid(bad_ch)
-        neighbor = grid_to_channel(row, col + 1)
-        correlation = np.corrcoef(interpolated[:, bad_ch], data[:, neighbor])[0, 1]
-        assert correlation > 0.5
-    
+        from app.utils.channel_utils import get_neighbors
+        expected = data[:, get_neighbors(bad_ch)].mean(axis=1)
+        np.testing.assert_allclose(interpolated[:, bad_ch], expected)
+
     def test_full_cleaning_pipeline(self):
         """Test complete cleaning pipeline"""
         cleaner = DataCleaner()
@@ -171,7 +169,7 @@ class TestDataCleaner:
         assert report is not None
         assert report.n_channels_bad >= 2
         assert 10 in report.bad_channel_ids
-        assert len(report.cleaning_applied) > 0
+        assert np.isfinite(cleaned).all()
         
         # 60 Hz should be reduced
         from scipy import signal
@@ -288,24 +286,14 @@ class TestSignalProcessor:
         """Test processor instantiation"""
         processor = create_processor()
         assert isinstance(processor, SignalProcessor)
-        assert processor.state.buffer_full == False
-    
+        assert not processor.power_buffer.any()
+
     def test_buffer_filling(self):
-        """Test buffer filling mechanism"""
         processor = create_processor()
-        sample = np.random.randn(settings.N_CHANNELS)
-        
-        # Should not be full after one sample
-        ready = processor.add_sample(sample)
-        assert ready == False
-        
-        # Fill the buffer
-        for _ in range(settings.window_size_samples - 1):
-            ready = processor.add_sample(sample)
-        
-        assert ready == True
-        assert processor.state.buffer_full == True
-    
+        processor.process_chunk_vectorized(np.ones((33, 1024)), 0)
+        assert processor.power_buffer[-1].any()
+        assert not processor.power_buffer[:-1].any()
+
     def test_process_synthetic_hotspot(self):
         """Test processing data with synthetic hotspot"""
         processor = create_processor()
@@ -328,52 +316,27 @@ class TestSignalProcessor:
                     data[:, ch] += amplitude * np.sin(2 * np.pi * 100 * t)
         
         # Process
-        frames = processor.process_chunk(data, start_time=0.0)
-        
-        assert len(frames) > 0
-        
-        # Last frame should detect the hotspot
-        last_frame = frames[-1]
-        assert len(last_frame.hotspots) > 0
-        
-        # Check hotspot is near the synthetic location
-        # Note: 0-indexed grid
-        best_hotspot = last_frame.hotspots[0]
-        dist_to_true = np.sqrt(
-            (best_hotspot.row - hotspot_center[0])**2 +
-            (best_hotspot.col - hotspot_center[1])**2
-        )
-        assert dist_to_true < 10, f"Detected hotspot too far from true location: {dist_to_true}"
-    
-    def test_processor_reset(self):
-        """Test processor reset clears state"""
-        processor = create_processor()
-        
-        # Fill some data
-        for _ in range(settings.window_size_samples):
-            processor.add_sample(np.random.randn(settings.N_CHANNELS))
-        
-        assert processor.state.buffer_full == True
-        
-        # Reset
-        processor.reset()
-        
-        assert processor.state.buffer_full == False
-        assert processor.state.buffer_idx == 0
-    
-    def test_guidance_status_transitions(self):
-        """Test guidance status changes appropriately"""
-        processor = create_processor()
-        
-        # Process with no clear hotspot - should be SEARCHING
-        noise_data = np.random.randn(1000, settings.N_CHANNELS) * 0.01
-        frames = processor.process_chunk(noise_data, start_time=0.0)
-        
-        if frames:
-            # With very low signal, might be SEARCHING
-            last_status = frames[-1].guidance.status
-            # Accept any valid status for weak signal
-            assert last_status in ["SEARCHING", "ADJUSTING", "LOCKED"]
+        rng = np.random.default_rng(42)
+        for i in range(100):
+            processor.process_chunk_vectorized(rng.normal(0, 0.1, (33, 1024)), i)
+        frame = processor.process_chunk_vectorized(data, 101)
+        peak = frame["hotspot"]
+        assert np.hypot(peak["row"]-20, peak["col"]-20) < 5
+        assert frame["guidance"]["status"] in ("ADJUSTING", "SEARCHING", "LOCKED")
+
+    def test_session_isolation_and_reset(self):
+        a, b = create_processor(), create_processor()
+        a.process_chunk_vectorized(np.ones((33, 1024)), 0)
+        assert not b.filter_bank.gamma_filter.zi.any()
+        assert a.filter_bank.gamma_filter.zi.any()
+        a.reset()
+        assert not a.filter_bank.gamma_filter.zi.any()
+        assert not a.power_buffer.any()
+
+    def test_guidance_on_silence(self):
+        frame = create_processor().process_chunk_vectorized(np.zeros((33, 1024)), 0)
+        assert np.isfinite(frame["guidance"]["offset_row"])
+        assert frame["guidance"]["status"] != "LOCKED"
 
 
 class TestModelTrainer:

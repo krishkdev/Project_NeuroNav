@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "description": "WebSocket messages sent by the backend at /ws/stream. Field kinds: string, number (finite), object, grid (grid_size x grid_size finite numbers), source (one of sources), status (one of guidance_status). Checked by requirements/tests/test_stream_contract.py and frontend/lib/streamContract.test.mjs.",
+  "grid_size": 32,
+  "sources": ["recorded", "synthetic", "unspecified"],
+  "guidance_status": ["SEARCHING", "ADJUSTING", "LOCKED"],
+  "client_actions": ["start", "stop", "pause", "resume", "reset"],
+  "messages": {
+    "connected": {"contract_version": "number", "config": "object"},
+    "stream_started": {"source": "source", "difficulty": "string", "n_samples": "number", "duration_seconds": "number"},
+    "frame": {"source": "source", "timestamp": "number", "progress": "number", "heatmap": "grid", "hotspot": "object", "guidance": "object"},
+    "stream_complete": {"total_frames": "number"},
+    "error": {"message": "string"}
+  },
+  "nested": {
+    "hotspot": {"row": "number", "col": "number", "intensity": "number"},
+    "guidance": {"status": "status", "offset_row": "number", "offset_col": "number", "confidence": "number"}
+  }
+}
