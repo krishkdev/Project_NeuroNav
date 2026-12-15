@@ -31,6 +31,7 @@ class TrainedModel:
     min_cluster_size: int = 4
     trained_on: str = ""
     validation_accuracy: float = 0.0
+    baseline_source: str = ""
     
     def save(self, path: Path):
         data = {
@@ -41,7 +42,8 @@ class TrainedModel:
             'smoothing_alpha': self.smoothing_alpha,
             'min_cluster_size': self.min_cluster_size,
             'trained_on': self.trained_on,
-            'validation_accuracy': self.validation_accuracy
+            'validation_accuracy': self.validation_accuracy,
+            'baseline_source': self.baseline_source
         }
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -60,7 +62,8 @@ class TrainedModel:
             smoothing_alpha=data.get('smoothing_alpha', 0.3),
             min_cluster_size=data.get('min_cluster_size', 4),
             trained_on=data.get('trained_on', ''),
-            validation_accuracy=data.get('validation_accuracy', 0.0)
+            validation_accuracy=data.get('validation_accuracy', 0.0),
+            baseline_source=data.get('baseline_source', '')
         )
 
 @dataclass
@@ -87,10 +90,43 @@ class ModelTrainer:
         split_idx = int(len(data) * self.train_ratio)
         return data[:split_idx], data[split_idx:], ground_truth.iloc[:split_idx], ground_truth.iloc[split_idx:]
 
-    def compute_baseline_statistics(self, data: np.ndarray, seconds=2.0) -> Tuple[np.ndarray, np.ndarray]:
+    REST_SPEED = 0.1  # same cut-off extract_ground_truth_pos uses for "no target"
+    MIN_REST_WINDOWS = 2
+
+    def rest_windows(self, labels, n_windows):
+        """Mask of windows usable for a rest baseline: every sample at rest
+        (|vx|, |vy| <= REST_SPEED) and the previous window at rest too, because
+        the high-gamma filter keeps ringing for about one window after activity
+        ends. Window 0 is excluded as filter warm-up."""
+        v = labels[["vx", "vy"]].to_numpy()[:n_windows * self.window_size]
+        rest = (np.abs(v) <= self.REST_SPEED).all(axis=1)
+        rest = rest.reshape(n_windows, self.window_size).all(axis=1)
+        settled = np.zeros_like(rest)
+        settled[1:] = rest[1:] & rest[:-1]
+        return settled
+
+    def compute_baseline_statistics(self, data: np.ndarray, seconds=2.0,
+                                    labels=None) -> Tuple[np.ndarray, np.ndarray]:
+        """Per-channel high-gamma power mean/std used to z-score activation.
+
+        With labels, the statistics come from rest windows only: calibrating on
+        task activity shrinks the active channels' z-scores and lets noise-only
+        channels dominate. Power is computed over the whole span so filter state
+        matches evaluation, then rest windows are selected. Without labels, or
+        with fewer than MIN_REST_WINDOWS rest windows, falls back to the first
+        `seconds` of data. The choice is recorded in self.baseline_source."""
+        if labels is not None:
+            powers = np.asarray(list(self.window_power(data)))
+            if len(powers):
+                rest = self.rest_windows(labels, len(powers))
+                if rest.sum() >= self.MIN_REST_WINDOWS:
+                    self.baseline_source = f"rest ({int(rest.sum())} windows)"
+                    return powers[rest].mean(axis=0), np.maximum(powers[rest].std(axis=0), 1e-6)
         powers = np.asarray(list(self.window_power(data[:int(seconds * settings.SAMPLING_RATE)])))
         if len(powers) < 2:
             raise ValueError("Need at least two full baseline windows")
+        self.baseline_source = f"first {seconds:g} s (fallback: no labelled rest)" if labels is not None \
+            else f"first {seconds:g} s"
         return powers.mean(axis=0), np.maximum(powers.std(axis=0), 1e-6)
 
     def window_power(self, data):
@@ -182,7 +218,7 @@ class ModelTrainer:
         split = int(len(train) * 0.8)
         if min(len(train)-split, len(test)) < self.window_size:
             raise ValueError("Insufficient validation or test data")
-        base_mean, base_std = self.compute_baseline_statistics(train[:split])
+        base_mean, base_std = self.compute_baseline_statistics(train[:split], labels=labels.iloc[:split])
 
         def score(params):
             hit, fp, _ = self.evaluate_pipeline(train[split:], labels.iloc[split:], params,
@@ -201,7 +237,8 @@ class ModelTrainer:
                             mean_distance=dist, velocity_rmse=rmse(predictions),
                             # Reference: always predict the mean training velocity.
                             velocity_rmse_train_mean_baseline=rmse(self.train_velocity_mean),
-                            params=list(best_params), **self.last_eval)
+                            params=list(best_params), baseline_source=self.baseline_source,
+                            **self.last_eval)
         print(json.dumps(self.metrics, allow_nan=False))
 
         return TrainedModel(
@@ -211,5 +248,6 @@ class ModelTrainer:
             cluster_distance=best_params[1],
             smoothing_alpha=best_params[2],
             trained_on=difficulty,
-            validation_accuracy=acc
-        )
+            validation_accuracy=acc,
+            baseline_source=self.baseline_source
+        )

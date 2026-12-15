@@ -84,7 +84,7 @@ The WebSocket message format is defined once in [contracts/stream_contract.json]
 
 ### Offline evaluation (synthetic data only)
 
-Run `OPENBLAS_NUM_THREADS=1 python evaluate.py` from requirements/. It writes [requirements/results/evaluation_synthetic.json](requirements/results/evaluation_synthetic.json); two runs produced byte-identical files. The trainer uses a chronological 80/20 train/test split, estimates baseline power on the first 2 s of training data, tunes threshold and smoothing on the final fifth of training and fits the velocity decoder on all training windows. The test uses 33-sample windows, labels at each window's first sample and a strict five-cell radius.
+Run `OPENBLAS_NUM_THREADS=1 python evaluate.py` from requirements/. It writes [requirements/results/evaluation_synthetic.json](requirements/results/evaluation_synthetic.json); two runs produced byte-identical files. The trainer uses a chronological 80/20 train/test split, estimates baseline power from settled rest windows of the calibration span (every sample at rest and the previous window at rest too, because the high-gamma filter rings for about one window after activity; at least two required), falls back to the first 2 s of training data when there are fewer, and records which in `baseline_source`. It then tunes threshold and smoothing on the final fifth of training and fits the velocity decoder on all training windows. The test uses 33-sample windows, labels at each window's first sample and a strict five-cell radius.
 
 The fixtures are generated noise plus a 100 Hz sinusoid on a 5x5 patch whose location encodes the movement direction. They are not neural recordings, and these numbers say nothing about performance on real data. Five seeds (42-46), 16 held-out windows each:
 
@@ -94,8 +94,21 @@ The fixtures are generated noise plus a 100 Hz sinusoid on a 5x5 patch whose loc
 | alternating | 5 | 54/80 (67.5%) | 100% | 6.7% | 0.319 / 0.000 | 1.017 / 0.000 |
 | four_direction | 1 | 72/80 (90.0%) | 100% | 6.7% | 0.238 / 0.245 | 0.707 / 0.707 |
 | four_direction | 5 | 73/80 (91.2%) | 100% | 6.7% | 0.243 / 0.264 | 0.640 / 0.791 |
+| alternating_rest | 1 | 37/40 (92.5%) | 100% | 6.7% | 0.252 / 0.000 | 0.707 / 0.000 |
+| alternating_rest | 5 | 50/50 (100%) | 100% | 6.7% | 0.118 / 0.000 | 0.791 / 0.000 |
+| four_direction_rest | 1 | 40/40 (100%) | 100% | 6.7% | 0.207 / 0.196 | 0.500 / 0.500 |
+| four_direction_rest | 5 | 50/50 (100%) | 100% | 6.7% | 0.023 / 0.103 | 0.000 / 0.791 |
 
-The filtered, baseline-normalised peak detector does worse than taking the unfiltered maximum-power channel on every fixture. On the alternating fixture it is close to chance. Diagnosis on seed 42: the 2 s calibration segment contains task activity, so per-channel z-scoring gives the active patch a z of about +1 and the inactive one about -1, while noise-only channels, whose baseline standard deviation is tiny, reach single-channel z values of 4-7. Temporal smoothing then mixes in the previous window's opposite sign, and after spatial smoothing noise peaks often exceed the target patch. A baseline taken from rest periods might help but has not been tested. The velocity decoder has lower RMSE than predicting the mean training velocity on every fixture. Use `python evaluate.py --dataset <name>` with an authorized dataset that has sample-aligned labels for a separate offline experiment. The replay processor uses rolling normalization and does not apply the offline decoder. No recorded-data score or clinical validation is available.
+The `*_rest` fixtures put a rest block (no patch active, zero velocity) before every movement. Only rows with dwell 5 have settled rest windows, so only they use the rest baseline (20 windows); every other row falls back to the first 2 s. On the dwell-5 `four_direction_rest` fixture the held-out windows contain only vy movements, so its vx RMSE values are trivially 0.
+
+Same rest fixtures and seeds, old first-2 s baseline vs rest baseline (hotspot hits, false positives per window):
+
+| Fixture | Dwell | First 2 s | Rest baseline |
+| --- | --- | --- | --- |
+| alternating_rest | 5 | 39/50 (78.0%), 0.512 | 50/50 (100%), 0.375 |
+| four_direction_rest | 5 | 47/50 (94.0%), 0.412 | 50/50 (100%), 0.375 |
+
+The filtered, baseline-normalised peak detector does worse than taking the unfiltered maximum-power channel on every fixture. On the alternating fixture it is close to chance. Diagnosis on seed 42: the 2 s calibration segment contains task activity, so per-channel z-scoring gives the active patch a z of about +1 and the inactive one about -1, while noise-only channels, whose baseline standard deviation is tiny, reach single-channel z values of 4-7. Temporal smoothing then mixes in the previous window's opposite sign, and after spatial smoothing noise peaks often exceed the target patch. With labelled, settled rest available, a rest baseline brings the detector level with the raw max-power reference on these fixtures (table above); the original `alternating` and `four_direction` fixtures contain no rest, so they still use the first-2 s fallback and are unchanged. The detector also reports a peak on every rest window, because its threshold is relative to the current map (0.375-0.5 false positives per window on the rest fixtures); an absolute activation threshold would be needed to stay quiet at rest. The velocity decoder has lower RMSE than predicting the mean training velocity on every fixture. Use `python evaluate.py --dataset <name>` with an authorized dataset that has sample-aligned labels for a separate offline experiment. The replay processor uses rolling normalization and does not apply the offline decoder. No recorded-data score or clinical validation is available.
 
 See [evaluation plan](docs/EVALUATION.md) for the experiments needed to establish reproducible performance.
 
