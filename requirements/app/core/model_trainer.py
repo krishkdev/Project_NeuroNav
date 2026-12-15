@@ -109,6 +109,7 @@ class ModelTrainer:
     def train_velocity_decoder(self, data, ground_truth, baseline_mean, baseline_std):
         X, y = self.velocity_data(data, ground_truth, baseline_mean, baseline_std)
         y_vx, y_vy = y.T
+        self.train_velocity_mean = y.mean(axis=0)
         estimator = OnlineVelocityEstimator()
         estimator.train(X, y_vx, y_vy, regularization=10.0)
         
@@ -169,6 +170,8 @@ class ModelTrainer:
             elif pred_pos:
                 false_positives += 1
 
+        self.last_eval = dict(hits=detected_counts, targets=total_targets,
+                              false_positives=false_positives)
         accuracy = detected_counts / max(1, total_targets)
         fp_rate = false_positives / max(1, (len(data) // self.window_size))
         mean_dist = float(np.mean(distances)) if distances else None
@@ -193,9 +196,12 @@ class ModelTrainer:
         X, truth = self.velocity_data(test, held_out, base_mean, base_std)
         predictions = np.asarray([decoder.predict(row) for row in X])
         acc, fp, dist = self.evaluate_pipeline(test, held_out, best_params, base_mean, base_std)
+        rmse = lambda pred: np.sqrt(np.mean((pred - truth) ** 2, axis=0)).tolist()
         self.metrics = dict(windows=len(X), hit_rate=acc, false_positives_per_window=fp,
-                            mean_distance=dist, velocity_rmse=np.sqrt(np.mean((predictions-truth)**2, axis=0)).tolist(),
-                            params=best_params)
+                            mean_distance=dist, velocity_rmse=rmse(predictions),
+                            # Reference: always predict the mean training velocity.
+                            velocity_rmse_train_mean_baseline=rmse(self.train_velocity_mean),
+                            params=list(best_params), **self.last_eval)
         print(json.dumps(self.metrics, allow_nan=False))
 
         return TrainedModel(

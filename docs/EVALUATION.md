@@ -1,6 +1,6 @@
 # NeuroNav evaluation plan
 
-Status: proposed experiments; no results are reported here.
+Status: proposed experiments. Synthetic-fixture results only are in requirements/results/evaluation_synthetic.json and the README; no recorded-data results exist.
 
 ## Dataset and reproducibility
 
@@ -19,11 +19,11 @@ Define ground-truth matching tolerance and negative windows before evaluating. R
 
 ## Implementation checklist
 
-- [ ] Replace forced baseline statistics with training-only calibration.
-- [ ] Restore parameter optimization and evaluate on a separate validation set.
+- [x] Replace forced baseline statistics with training-only calibration.
+- [x] Restore parameter optimization and evaluate on a separate validation set (small grid over threshold and smoothing).
 - [ ] Confirm that experimental trackers are actually integrated before comparing them.
-- [ ] Align the frontend WebSocket endpoint and message schema with the backend.
-- [ ] Run existing test modules and document commands and results.
-- [ ] Save benchmark outputs and reproduce them from a clean checkout.
+- [x] Align the frontend WebSocket endpoint and message schema with the backend (contracts/stream_contract.json).
+- [x] Run existing test modules and document commands and results.
+- [ ] Save benchmark outputs and reproduce them from a clean checkout (done for synthetic fixtures; recorded data pending).
 
 This is a research prototype, not a clinical validation protocol.
