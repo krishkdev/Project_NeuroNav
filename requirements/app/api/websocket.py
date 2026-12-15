@@ -115,6 +115,7 @@ class StreamSession:
             # Notify Client
             await self.send({
                 "type": "stream_started",
+                "source": "parquet",
                 "difficulty": self.difficulty,
                 "n_samples": n_samples,
                 "duration_seconds": n_samples / settings.SAMPLING_RATE
@@ -134,7 +135,7 @@ class StreamSession:
             frame_count = 0
             
             # 4. Main High-Speed Loop
-            while self.state == StreamState.STREAMING and sample_idx < n_samples:
+            while self.state in (StreamState.STREAMING, StreamState.PAUSED) and sample_idx < n_samples:
                 loop_start_time = asyncio.get_event_loop().time()
                 
                 # Handle Pause
@@ -154,6 +155,7 @@ class StreamSession:
                 # C. Send Result
                 if result:
                     # Add progress & ground truth
+                    result['type'] = 'frame'
                     result['progress'] = sample_idx / n_samples
                     
                     if ground_truth is not None:
@@ -195,7 +197,7 @@ class StreamSession:
 
     async def handle_start(self, data: dict):
         """Handle start command"""
-        if self.state == StreamState.STREAMING:
+        if self.state in (StreamState.STREAMING, StreamState.PAUSED):
             await self.send_error("Already streaming. Send 'stop' first.")
             return
         

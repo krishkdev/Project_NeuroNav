@@ -1,6 +1,6 @@
 """
 Model training and calibration.
-FAST MODE ENABLED: Skips optimization to save time for Hackathon.
+Chronological calibration and held-out evaluation.
 """
 import numpy as np
 from scipy import optimize, stats  # <--- Added 'stats' here
@@ -15,7 +15,7 @@ from ..config import settings
 from ..utils.data_loader import DataLoader
 from ..utils.channel_utils import reshape_to_grid
 from .data_cleaner import DataCleaner
-from .filters import filter_bank
+from .filters import FilterBank
 from .velocity_tuning import OnlineVelocityEstimator
 
 # --- Data Classes ---
@@ -78,60 +78,37 @@ class ModelTrainer:
         self.train_ratio = train_ratio
         self.window_size = window_size 
         self.cleaner = DataCleaner()
-        self.filter_bank = filter_bank
+        self.filter_bank = FilterBank()
         
     def load_and_split_data(self, difficulty="hard"):
         data, ground_truth = DataLoader.load_data(difficulty, use_cache=False)
+        if ground_truth is None or len(ground_truth) != len(data):
+            raise ValueError("Expected one label row per sample")
         split_idx = int(len(data) * self.train_ratio)
         return data[:split_idx], data[split_idx:], ground_truth.iloc[:split_idx], ground_truth.iloc[split_idx:]
 
     def compute_baseline_statistics(self, data: np.ndarray, seconds=2.0) -> Tuple[np.ndarray, np.ndarray]:
-        print("   ⚠️ HACK: Skipping Baseline Calculation for Super Easy...")
-        
-        # Super Easy data mein noise 0 hai.
-        # Agar hum mean calculate karenge to signal subtract ho jayega.
-        # Isliye hum Baseline ko 0 aur StdDev ko 1 force kar rahe hain.
-        
-        n_channels = data.shape[1]
-        
-        # Mean = 0 (Signal ko touch mat karo)
-        baseline_mean = np.zeros(n_channels)
-        
-        # Std = 1 (Scaling mat karo)
-        baseline_std = np.ones(n_channels)
-        
-        return baseline_mean, baseline_std
-    
-    def train_velocity_decoder(self, data, ground_truth, baseline_mean, baseline_std):
-        print("   Training Velocity Decoder (The Mind Reader)...")
+        powers = np.asarray(list(self.window_power(data[:int(seconds * settings.SAMPLING_RATE)])))
+        if len(powers) < 2:
+            raise ValueError("Need at least two full baseline windows")
+        return powers.mean(axis=0), np.maximum(powers.std(axis=0), 1e-6)
+
+    def window_power(self, data):
         self.filter_bank.reset()
-        
-        X_list = []
-        y_vx_list = []
-        y_vy_list = []
-        stride = 1 
-        
-        for i in range(0, len(data), self.window_size * stride):
-            chunk = data[i : i + self.window_size]
-            if len(chunk) < self.window_size: break
-            
-            clean_chunk, _ = self.cleaner.clean(chunk)
-            power = self.filter_bank.process_chunk(clean_chunk, band="highgamma")
-            activation = (power - baseline_mean) / baseline_std
-            
-            try:
-                gt_idx = min(i, len(ground_truth)-1)
-                gt_row = ground_truth.iloc[gt_idx]
-                X_list.append(activation)
-                y_vx_list.append(gt_row['vx'])
-                y_vy_list.append(gt_row['vy'])
-            except:
-                continue
-                
-        X = np.array(X_list)
-        y_vx = np.array(y_vx_list)
-        y_vy = np.array(y_vy_list)
-        
+        for i in range(0, len(data) - self.window_size + 1, self.window_size):
+            clean, _ = self.cleaner.clean(data[i:i + self.window_size])
+            yield self.filter_bank.process_chunk(clean, band="highgamma")
+
+    def velocity_data(self, data, labels, mean, std):
+        features = np.asarray([(p - mean) / std for p in self.window_power(data)])
+        targets = labels.iloc[::self.window_size][["vx", "vy"]].to_numpy()[:len(features)]
+        if not len(features) or len(targets) != len(features) or not np.isfinite(targets).all():
+            raise ValueError("Need finite aligned velocities")
+        return features, targets
+
+    def train_velocity_decoder(self, data, ground_truth, baseline_mean, baseline_std):
+        X, y = self.velocity_data(data, ground_truth, baseline_mean, baseline_std)
+        y_vx, y_vy = y.T
         estimator = OnlineVelocityEstimator()
         estimator.train(X, y_vx, y_vy, regularization=10.0)
         
@@ -181,12 +158,7 @@ class ModelTrainer:
                 r, c = np.unravel_index(max_idx, smoothed_map.shape)
                 pred_pos = (r, c)
             
-            try:
-                gt_row = ground_truth.iloc[min(i, len(ground_truth)-1)]
-                target_pos = self.extract_ground_truth_pos(gt_row)
-            except:
-                target_pos = None
-            
+            target_pos = self.extract_ground_truth_pos(ground_truth.iloc[i])
             if target_pos:
                 total_targets += 1
                 if pred_pos:
@@ -199,49 +171,33 @@ class ModelTrainer:
 
         accuracy = detected_counts / max(1, total_targets)
         fp_rate = false_positives / max(1, (len(data) // self.window_size))
-        mean_dist = np.mean(distances) if distances else 100.0
+        mean_dist = float(np.mean(distances)) if distances else None
         return accuracy, fp_rate, mean_dist
 
     def train(self, difficulty="hard"):
-        """
-        FAST TRACK MODE: Skips optimization to save time.
-        Uses sensible defaults to get you to the Frontend ASAP.
-        """
-        print(f"🚀 Training on '{difficulty}' dataset (FAST MODE)...")
-        
-        # 1. Load Data
-        train_data, test_data, train_gt, test_gt = self.load_and_split_data(difficulty)
-        
-        # 2. Compute Baseline
-        base_mean, base_std = self.compute_baseline_statistics(train_data)
-        
-        # 3. Train Velocity Decoder
-        if train_gt is not None:
-            self.train_velocity_decoder(train_data, train_gt, base_mean, base_std)
-        else:
-            print("⚠️ No Ground Truth. Skipping Velocity Decoder.")
-        
-        # 4. SKIP OPTIMIZATION (Using Defaults)
-        print("   ⏩ Skipping optimization loop (Using sensible defaults)...")
-        
-        # 
-        # Default Parameters (Work well for Super Easy & Easy)
-        if difficulty == "hard":
-            best_params = [1.2, 5.0, 0.3] # Loose params for noise
-        else:
-            best_params = [1.5, 5.0, 0.3] # Strict params for clean data
-            
-        print(f"   ✅ Using Params: Threshold={best_params[0]} std, Radius={best_params[1]} px")
-        
-        # 5. Quick Evaluation (on small subset)
-        print("   Evaluating on Test Set (Subset)...")
-        subset_test = test_data[:2000] # Check 1 second only
-        acc, fp, dist = self.evaluate_pipeline(subset_test, test_gt, best_params, base_mean, base_std)
-        
-        print(f"\n📊 QUICK RESULTS ({difficulty}):")
-        print(f"   Accuracy: {acc*100:.1f}%")
-        print(f"   Mean Error: {dist:.2f} units")
-        
+        train, test, labels, held_out = self.load_and_split_data(difficulty)
+        split = int(len(train) * 0.8)
+        if min(len(train)-split, len(test)) < self.window_size:
+            raise ValueError("Insufficient validation or test data")
+        base_mean, base_std = self.compute_baseline_statistics(train[:split])
+
+        def score(params):
+            hit, fp, _ = self.evaluate_pipeline(train[split:], labels.iloc[split:], params,
+                                                base_mean, base_std)
+            return hit - fp
+
+        candidates = [(threshold, 5.0, alpha) for threshold in (1.2, 1.5, 2.0)
+                      for alpha in (0.3, 0.7)]
+        best_params = max(candidates, key=score)
+        decoder = self.train_velocity_decoder(train, labels, base_mean, base_std)
+        X, truth = self.velocity_data(test, held_out, base_mean, base_std)
+        predictions = np.asarray([decoder.predict(row) for row in X])
+        acc, fp, dist = self.evaluate_pipeline(test, held_out, best_params, base_mean, base_std)
+        self.metrics = dict(windows=len(X), hit_rate=acc, false_positives_per_window=fp,
+                            mean_distance=dist, velocity_rmse=np.sqrt(np.mean((predictions-truth)**2, axis=0)).tolist(),
+                            params=best_params)
+        print(json.dumps(self.metrics, allow_nan=False))
+
         return TrainedModel(
             baseline_mean=base_mean,
             baseline_std=base_std,

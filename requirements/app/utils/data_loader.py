@@ -16,12 +16,16 @@ class DataLoader:
     @classmethod
     def get_data_path(cls, difficulty: str) -> Path:
         """Get path to data directory for given difficulty"""
+        if not difficulty or Path(difficulty).name != difficulty or difficulty == "..":
+            raise ValueError("Invalid dataset name")
         return settings.DATA_DIR / difficulty
     
     @classmethod
     def list_difficulties(cls) -> list[dict]:
         """List all available difficulty levels with metadata"""
         difficulties = []
+        if not settings.DATA_DIR.is_dir():
+            return difficulties
         
         for d in settings.DATA_DIR.iterdir():
             if not d.is_dir():

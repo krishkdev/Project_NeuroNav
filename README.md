@@ -63,7 +63,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The current frontend hook intentionally connects to a demo-mode placeholder endpoint and falls back to simulated signals. The visualization is therefore a demo, not evidence of an integrated live neural stream.
+Open http://localhost:3000. The browser sends a start action to ws://localhost:8000/ws/stream. Set NEXT_PUBLIC_STREAM_URL or NEXT_PUBLIC_DIFFICULTY before starting Next.js to override the endpoint or medium dataset. The heatmap shows a Parquet replay. File format alone cannot establish whether the underlying signals were recorded or generated. The X/Y indicators are guidance offsets, not decoded velocities. Set NEXT_PUBLIC_SIMULATE=true for explicitly labeled generated signals. Connection failures stop replay.
 
 ## Repository map
 
@@ -78,7 +78,18 @@ Open http://localhost:3000. The current frontend hook intentionally connects to 
 
 The configured channel count and sampling rate describe the input configuration, not measured throughput. No validated localization accuracy or clinical performance is claimed.
 
-Known prototype limitations include forced baseline statistics and skipped parameter optimization in the trainer, experimental GMM tracking not connected to the default processing path, and the frontend demo fallback. Test modules exist; passing results have not been established here.
+From requirements/ install requirements.txt and pytest, pytest-asyncio and httpx. Run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m pytest -q`. The local run passed 53 tests with 9 skipped. The standalone WebSocket probe requires a running server. Regression tests now target the vectorized processor, actual tuning maps and causal filter state. Region object detection and the retired per-sample API are outside this coverage.
+
+Run `OPENBLAS_NUM_THREADS=1 python evaluate.py` for a seed-42 synthetic smoke test. Two runs produced identical metrics. The trainer uses chronological 80/20 train/test splits, estimates baseline power on the initial training segment and tunes threshold and smoothing on the final fifth of training. The decoder fits all training windows. The test uses 33-sample windows, first-sample labels and a strict five-cell radius.
+
+| Synthetic held-out result | Value |
+| --- | --- |
+| Hits | 3 of 16 windows (18.75%) |
+| Mean detected peak distance | 16.34 grid cells |
+| Horizontal velocity RMSE | 0.2693 fixture units |
+| Vertical velocity RMSE | 0 (constant zero target, uninformative) |
+
+This deliberately simple alternating horizontal fixture exposes poor localization. Use `python evaluate.py --dataset medium` with authorized, sample-aligned labels for a separate offline experiment. The replay processor uses rolling normalization and does not apply the offline decoder. No recorded-data score or clinical validation is available.
 
 See [evaluation plan](docs/EVALUATION.md) for the experiments needed to establish reproducible performance.
 

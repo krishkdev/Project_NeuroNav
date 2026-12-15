@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from 'react';
-import { useNeuroData } from "@/hooks/useNeuroData";
+import { simulated, useNeuroData } from "@/hooks/useNeuroData";
 import { NeuroCompass } from "@/components/NeuroCompass";
 import { NeuralHeatmap } from "@/components/NeuralHeatmap"; // Make sure this component exists
 import { playSound } from "@/utils/audio";
@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 
 export default function Home() {
-  const { data, isConnected, isLoading } = useNeuroData();
+  const { data, isConnected, isLoading, error } = useNeuroData();
   const [isDark, setIsDark] = useState(true); // Default to Dark Mode
 
   // 🔊 Sound Effect Trigger on Status Change
@@ -45,7 +45,7 @@ export default function Home() {
       <main className="min-h-screen bg-black flex flex-col items-center justify-center text-white">
         <Loader2 className="w-16 h-16 text-blue-500 animate-spin mb-4" />
         <h2 className="text-2xl font-mono tracking-widest animate-pulse">INITIALIZING NEURONAV...</h2>
-        <p className="text-gray-500 mt-2 font-mono text-sm">Calibrating Sensors & Establishing Link</p>
+        <p className="text-gray-500 mt-2 font-mono text-sm">Waiting for replay frames</p>
       </main>
     );
   }
@@ -53,11 +53,10 @@ export default function Home() {
   return (
     <main className={`min-h-screen overflow-hidden flex flex-col font-sans transition-colors duration-500 ${themeClasses}`}>
       
-      {/* ⚠️ ERROR BANNER (If running in Simulation/Demo Mode) */}
       {!isConnected && (
         <div className="bg-red-500/10 border-b border-red-500/20 text-red-500 px-4 py-1 text-center font-mono text-xs flex justify-center items-center gap-2">
             <AlertTriangle size={14} />
-            SIMULATION MODE ACTIVE — CHECK BACKEND CONNECTION
+            {simulated ? "SIMULATION · generated signals" : error}
         </div>
       )}
 
@@ -66,7 +65,7 @@ export default function Home() {
         <div className="flex items-center gap-4">
             <Activity className="text-blue-500 animate-pulse" />
             <h1 className={`text-xl font-bold tracking-wider ${isDark ? 'text-gray-200' : 'text-gray-800'}`}>
-              NEURONAV <span className="text-xs text-gray-500 font-normal">SURGICAL ASSIST V2.1</span>
+              NEURONAV <span className="text-xs text-gray-500 font-normal">RESEARCH PROTOTYPE</span>
             </h1>
         </div>
         
@@ -82,7 +81,7 @@ export default function Home() {
 
             {/* Status Icons */}
             <div className={`flex items-center gap-2 ${isConnected ? 'text-green-500' : 'text-orange-500'}`}>
-                <Wifi size={18} /> {isConnected ? "ONLINE" : "SIMULATED"}
+                <Wifi size={18} /> {isConnected ? "PARQUET REPLAY" : simulated ? "SIMULATED" : "OFFLINE"}
             </div>
             <div className="flex items-center gap-2">
                 <Battery size={18} /> 98%
@@ -127,14 +126,13 @@ export default function Home() {
             
             {/* Heatmap Section */}
             <div className={`flex-[1.5] rounded-3xl border p-6 flex flex-col transition-colors duration-500 ${cardClasses}`}>
-                {/* 8x8 Grid Heatmap synced with Arrow */}
-                <NeuralHeatmap vx={data.vx} vy={data.vy} locked={data.locked} />
+                <NeuralHeatmap grid={data.heatmap} />
             </div>
 
             {/* Surgical Advisory (Clear Instructions) */}
             <div className={`h-40 rounded-3xl border-2 p-6 flex items-center justify-center text-center transition-all duration-300 ${data.locked ? 'bg-green-600 border-green-400 text-white scale-105 shadow-xl' : (isDark ? 'bg-[#1e1e24] border-gray-700' : 'bg-gray-100 border-gray-300')}`}>
                 <div>
-                    <p className={`text-sm uppercase font-mono mb-2 ${data.locked ? 'text-green-100' : 'text-gray-500'}`}>SURGICAL ADVISORY</p>
+                    <p className={`text-sm uppercase font-mono mb-2 ${data.locked ? 'text-green-100' : 'text-gray-500'}`}>REPLAY STATUS</p>
                     <p className={`text-3xl font-bold leading-tight ${data.locked ? 'text-white' : 'text-blue-500'}`}>
                         {data.locked ? "HOLD POSITION" : "SCANNING AREA..."}
                     </p>

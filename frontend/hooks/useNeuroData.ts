@@ -1,104 +1,78 @@
-// hooks/useNeuroData.ts
 import { useState, useEffect } from 'react';
-import { playSound } from '@/utils/audio';
+export const simulated = process.env.NEXT_PUBLIC_SIMULATE === 'true';
 
 export type NeuroState = {
   vx: number;
   vy: number;
   locked: boolean;
-  signal: number[];
-  status: 'SEARCHING' | 'LOCKING' | 'LOCKED';
+  heatmap: number[][];
+  status: 'SEARCHING' | 'ADJUSTING' | 'LOCKED';
 };
 
+const empty: NeuroState = { vx: 0, vy: 0, locked: false, heatmap: [], status: 'SEARCHING' };
+
 export const useNeuroData = () => {
-  const [data, setData] = useState<NeuroState>({
-    vx: 0, vy: 0, locked: false, signal: [0,0,0,0,0], status: 'SEARCHING'
-  });
-  
-  const [isConnected, setIsConnected] = useState(false);
-  const [isLoading, setIsLoading] = useState(true); // Loading State
-  const [error, setError] = useState<string | null>(null); // Error State
+  const [data, setData] = useState(empty);
+  const [isConnected, setConnected] = useState(false);
+  const [isLoading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    let ws: WebSocket | null = null;
-    let demoInterval: any = null;
-
-    const connect = () => {
-      setIsLoading(true);
-      setError(null);
-      
-      ws = new WebSocket('ws://localhost:8000/FORCE_DEMO_MODE');
-
-      ws.onopen = () => {
-        console.log('🧠 NeuroNav Connected');
-        setIsConnected(true);
-        setIsLoading(false);
-        playSound('success'); // Connect sound
-      };
-
-      ws.onmessage = (event) => {
-        try {
-          const parsed = JSON.parse(event.data);
-          
-          // Sound trigger on LOCK logic
-          if (parsed.locked && !data.locked) {
-            playSound('success');
-          }
-
-          setData({
-            vx: parsed.vx || 0,
-            vy: parsed.vy || 0,
-            locked: parsed.locked || false,
-            signal: parsed.power_bands || [20, 45, 30, 80, 50],
-            status: parsed.locked ? 'LOCKED' : (Math.abs(parsed.vx) > 0.5 ? 'LOCKING' : 'SEARCHING')
-          });
-        } catch (e) {
-          console.error("Parse Error");
-        }
-      };
-
-      ws.onerror = () => {
-        console.warn("⚠️ Connection Failed. Switching to DEMO.");
-        setError("Connection lost. Reverting to Simulation Mode.");
-        setIsConnected(false);
-        setIsLoading(false);
-        playSound('error'); // Error sound
-
-        // Start Demo Mode
-        if (!demoInterval) {
-          demoInterval = setInterval(() => {
-            const time = Date.now() / 1000;
-            const isLocked = Math.sin(time) > 0.8;
-            
-            // Play sound once when locking in demo mode
-            if(isLocked) { 
-                // Simple debounce logic required in real app, but ok for hackathon
-            }
-
-            setData({
-              vx: Math.sin(time),
-              vy: Math.cos(time),
-              locked: isLocked,
-              signal: [40 + 20*Math.sin(time), 60, 80, 30, 90],
-              status: isLocked ? 'LOCKED' : 'SEARCHING'
-            });
-          }, 16);
-        }
-      };
-
-      ws.onclose = () => {
-        setIsConnected(false);
-      };
+    let active = true;
+    if (simulated) {
+      setLoading(false);
+      let tick = 0;
+      const id = setInterval(() => {
+        const vx = Math.sin(tick / 20), vy = Math.cos(tick / 20);
+        tick++;
+        const heatmap = Array.from({length: 32}, (_, r) =>
+          Array.from({length: 32}, (_, c) =>
+            5 * Math.exp(-((r-16-10*vy)**2 + (c-16-10*vx)**2) / 16)));
+        setData({vx, vy, heatmap, locked: false, status: 'ADJUSTING'});
+      }, 100);
+      return () => clearInterval(id);
+    }
+    const ws = new WebSocket(process.env.NEXT_PUBLIC_STREAM_URL || 'ws://localhost:8000/ws/stream');
+    const finish = (message: string) => {
+      if (!active) return;
+      active = false;
+      setConnected(false);
+      setLoading(false);
+      setData(empty);
+      setError(message);
+      ws.close();
     };
-
-    // Initial connection delay to show loading screen (UX)
-    setTimeout(connect, 1500);
-
-    return () => {
-      ws?.close();
-      if (demoInterval) clearInterval(demoInterval);
+    const timer = setTimeout(() => finish('No replay frames received'), 30000);
+    ws.onopen = () => ws.send(JSON.stringify({
+      action: 'start', difficulty: process.env.NEXT_PUBLIC_DIFFICULTY || 'medium',
+    }));
+    ws.onmessage = ({data}) => {
+      if (!active) return;
+      try {
+        const frame = JSON.parse(data);
+        if (frame.type === 'error') return finish('Replay failed. Check dataset availability.');
+        if (frame.type === 'stream_complete') return finish('Replay complete');
+        if (frame.type !== 'frame') return;
+        const {offset_row: vy, offset_col: vx, status} = frame.guidance;
+        const {heatmap} = frame;
+        if (![vx, vy].every(Number.isFinite) ||
+            !['ADJUSTING', 'LOCKED', 'SEARCHING'].includes(status) ||
+            !Array.isArray(heatmap) || heatmap.length !== 32 ||
+            !heatmap.every(row => Array.isArray(row) && row.length === 32 && row.every(Number.isFinite))) {
+          return finish('Invalid replay frame');
+        }
+        clearTimeout(timer);
+        const locked = status === 'LOCKED';
+        setData({vx, vy, status, locked, heatmap});
+        setConnected(true);
+        setLoading(false);
+      } catch {
+        finish('Invalid replay frame');
+      }
     };
-  }, []); // Empty dependency array
+    ws.onerror = ws.onclose = () => finish('Stream disconnected');
+    return () => { active = false; clearTimeout(timer); ws.close(); };
+  }, []);
 
   return { data, isConnected, isLoading, error };
 };

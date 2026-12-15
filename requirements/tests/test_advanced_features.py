@@ -40,8 +40,8 @@ class TestVelocityTuning:
     def test_analyzer_initialization(self):
         """Test analyzer creates correctly"""
         analyzer = VelocityTuningAnalyzer()
-        assert analyzer.history_length == 100
-        assert len(analyzer.activation_history) == 0
+        assert analyzer.history_len == 100
+        assert len(analyzer.act_hist) == 0
     
     def test_add_observations(self):
         """Test adding observations"""
@@ -54,7 +54,7 @@ class TestVelocityTuning:
             analyzer.add_observation(activation, vx, vy)
         
         # Should maintain history length
-        assert len(analyzer.activation_history) == 50
+        assert len(analyzer.act_hist) == 50
     
     def test_correlation_computation(self):
         """Test correlation map computation"""
@@ -72,7 +72,7 @@ class TestVelocityTuning:
             
             analyzer.add_observation(activation, vx, vy)
         
-        vx_corr, vy_corr = analyzer.compute_correlation_maps()
+        vx_corr = analyzer.compute_tuning_maps().vx_correlation
         
         # Region around (10, 10) should have high Vx correlation
         assert vx_corr[10, 10] > 0.3
@@ -97,15 +97,10 @@ class TestVelocityTuning:
             
             analyzer.add_observation(activation, vx, vy)
         
-        regions = analyzer.detect_tuned_regions(min_correlation=0.2)
-        
-        # Should detect at least 2 regions
-        assert len(regions) >= 2
-        
-        # Check directions are identified
-        directions = [r.direction for r in regions]
-        assert TuningDirection.VX_POS in directions or TuningDirection.VY_POS in directions
-    
+        maps = analyzer.compute_tuning_maps()
+        assert maps.vx_pos_map[8, 8] > 0.2
+        assert maps.vy_pos_map[24, 24] > 0.2
+
     def test_velocity_estimator(self):
         """Test velocity estimation from activation"""
         estimator = OnlineVelocityEstimator()
@@ -294,12 +289,13 @@ class TestGMMClustering:
     def test_temporal_gmm_tracker(self):
         """Test temporal tracking of GMM clusters"""
         tracker = TemporalGMMTracker(min_persistence=3)
+        rng = np.random.default_rng(42)
         
         # Simulate stable cluster
         for i in range(10):
             activation = np.zeros((32, 32))
             # Add some noise to position
-            center = (16 + np.random.randn() * 0.5, 16 + np.random.randn() * 0.5)
+            center = (16 + rng.normal() * 0.5, 16 + rng.normal() * 0.5)
             for r in range(32):
                 for c in range(32):
                     dist = np.sqrt((r - center[0])**2 + (c - center[1])**2)
@@ -399,12 +395,12 @@ class TestEnhancedProcessor:
         data = np.random.randn(500, settings.N_CHANNELS)
         processor.process_chunk(data, start_time=0.0)
         
-        assert processor.state.buffer_full == True
+        assert processor.state.frame_count == 1
         
         # Reset
         processor.reset()
         
-        assert processor.state.buffer_full == False
+        assert not processor.state.power_buffer.any()
         assert processor.state.frame_count == 0
 
 

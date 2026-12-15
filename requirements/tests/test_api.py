@@ -31,9 +31,9 @@ class TestRESTEndpoints:
         assert response.status_code == 200
         
         data = response.json()
-        assert "app" in data
+        assert "NeuroNav" in data["message"]
         assert "status" in data
-        assert data["status"] == "running"
+        assert data["status"] == "active"
     
     def test_health_check(self):
         """Test health check endpoint"""

@@ -158,7 +158,8 @@ class AdaptiveGMMClusterer:
         # Sample points according to weights for weighted fitting
         # (sklearn GMM doesn't support sample weights directly)
         n_samples = min(len(points) * 10, 5000)
-        indices = np.random.choice(
+        # Compare candidate component counts on the same weighted sample.
+        indices = np.random.default_rng(42).choice(
             len(points),
             size=n_samples,
             replace=True,

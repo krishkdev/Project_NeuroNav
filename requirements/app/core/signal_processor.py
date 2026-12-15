@@ -4,7 +4,7 @@ Optimized for Stateful Filtering and RL Guidance.
 """
 import numpy as np
 from ..config import settings
-from .filters import filter_bank
+from .filters import FilterBank
 from .math_utils import GradientFieldAnalyzer, RLNavigator
 
 class SignalProcessor:
@@ -18,13 +18,16 @@ class SignalProcessor:
         self.power_buffer = np.zeros((self.history_len, self.n_channels), dtype=np.float32)
         
         # Components
-        # Use the global filter_bank which maintains filter state (zi)
-        self.filter_bank = filter_bank 
+        # Keep causal filter history local to this stream.
+        self.filter_bank = FilterBank() 
         
         # Math & RL
         self.gradient_analyzer = GradientFieldAnalyzer()
         self.rl_agent = RLNavigator()
         
+    def reset(self):
+        self.__init__()
+
     def process_chunk_vectorized(self, chunk: np.ndarray, timestamp: float) -> dict:
         """
         Processes a raw data chunk.

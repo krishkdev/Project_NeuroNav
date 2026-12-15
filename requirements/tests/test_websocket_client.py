@@ -7,7 +7,7 @@ import websockets
 import json
 
 
-async def test_backend():
+async def probe_backend():
     uri = "ws://localhost:8000/ws/stream"
     print(f"🔌 Connecting to {uri}...")
     
@@ -83,4 +83,4 @@ if __name__ == "__main__":
     print("=" * 50)
     print("🧪 Compass Backend WebSocket Test")
     print("=" * 50)
-    asyncio.run(test_backend())
+    asyncio.run(probe_backend())
